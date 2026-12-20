@@ -1,0 +1,43 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+.envrc
+secrets/
+keystores/
+.foundry/keystores/
+*.pem
+*.key
+
+# Python environments, caches and build output
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Foundry output and local chain state
+blockchain/cache/
+blockchain/out/
+blockchain/broadcast/
+anvil-state.json
+
+# Generated models and audit proofs
+*.joblib
+*.pkl
+/audit/proofs/
+*.log
+
+# Editor and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
