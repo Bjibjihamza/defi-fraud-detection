@@ -41,3 +41,11 @@ anvil-state.json
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Phase 2 dependencies and local campaign outputs
+/blockchain/lib/
+/data/deployments/
+/data/simulations/
+
+# Local project specification
+/docs/Cahier_des_charges_technique_Groupe4.pdf

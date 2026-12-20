@@ -1,0 +1,20 @@
+services:
+  simulator:
+    profiles: [phase2]
+    build:
+      context: ./simulator
+      dockerfile: ../infrastructure/simulator.Dockerfile
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    depends_on:
+      anvil:
+        condition: service_healthy
+    networks: [pipeline]
+    volumes:
+      - ./blockchain:/workspace/blockchain:ro
+      - ./simulator:/workspace/simulator:ro
+      - ./tests:/workspace/tests:ro
+      - type: bind
+        source: ./data
+        target: /workspace/data
+        bind:
+          create_host_path: false
