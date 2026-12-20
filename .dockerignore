@@ -1,0 +1,14 @@
+**
+!database/
+!database/**
+!ingestion/
+!ingestion/**
+!processing/
+!processing/**
+!simulator/
+!simulator/local_chain.py
+!simulator/requirements.txt
+!infrastructure/
+!infrastructure/streaming.Dockerfile
+**/__pycache__/
+**/*.pyc

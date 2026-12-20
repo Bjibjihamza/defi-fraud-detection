@@ -144,3 +144,71 @@ Consumers can correlate the logs and sessions by `(chain_id, tx_hash)` and ident
 ### Verified local results
 
 Foundry passed 23 tests, including 256 fuzz cases for partial and full repayment. The seed-42 campaign mined 32 successful transactions on chain 31337 and emitted 16 `Payment`, 8 `LoanIssued` and 8 `LoanRepaid` events. A second run reproduced all 32 actions and relative block timestamps. The verifier checked the corresponding session records, exact DUSD balance changes and loan status at each receipt block. It also read back the sample `ProofAnchored` entry and matched its digest to the original file bytes.
+
+## Real-time data pipeline
+
+The Phase 3 collector reads confirmed DeFiPlatform logs using the deployment manifest and ABI. A second service tails the simulator's append-only `sessions.jsonl` files. The enricher joins both streams by `(chain_id, tx_hash)` and processes events in block, transaction and log order. All services run on the same private Docker network as Anvil, Kafka and PostgreSQL.
+
+| Topic | Record and Kafka key |
+| --- | --- |
+| `transactions.onchain` | Versioned DeFi event keyed by `chain_id:actor`. A rewind control record uses `chain_id:contract_address`. |
+| `transactions.offchain` | Versioned session record keyed by `chain_id:tx_hash`. |
+| `transactions.enriched` | Feature upsert or retraction keyed by `chain_id:actor`, with stable `message_id` and `event_id`. |
+| `alerts.critical` | Reserved topic. |
+
+The topics have one partition and one replica on the local broker, with delete cleanup and unlimited local retention. Producers wait for broker acknowledgment with idempotence enabled. The enrichment consumer group commits explicit offsets after PostgreSQL commits. Each publisher drains a transactional outbox in sequence. A crash between broker acknowledgment and recording delivery can repeat a Kafka record. Consumers can deduplicate enriched records by `message_id` and use `event_id` to apply upserts and retractions.
+
+### Storage and record formats
+
+`stream-init` applies the versioned SQL migration in the `defi_stream` PostgreSQL schema and creates the topics. PostgreSQL stores timestamps as `TIMESTAMPTZ` with UTC connections and raw amounts, debt and loan IDs as `NUMERIC(78,0)`.
+
+| Tables | Purpose |
+| --- | --- |
+| `wallets`, `sessions`, `transactions` | Wallet registry, session metadata and ordered canonical events. Events have a unique `(chain_id, tx_hash, log_index)` identity and indexed wallet history. |
+| `loans`, `enriched_transactions` | Current loan balances and status, plus one feature vector per canonical event. |
+| `checkpoints`, `collected_blocks`, `rewinds`, `orphaned_transactions` | Collection and publication progress, scanned block hashes and evidence of branch changes. |
+| `session_files`, `outbox`, `rejected_messages` | Durable file offsets, message delivery state and invalid record positions. |
+
+- On-chain events carry `schema_version`, `kind: "event"`, `revision`, `chain_id`, `tx_hash`, `block_number`, `block_hash`, `tx_index`, `log_index`, `block_timestamp`, `contract_address`, `operation`, `actor`, `recipient`, `amount_raw`, `loan_id` and `remaining_debt_raw`. Amounts and debt are decimal strings. The schema requires an integer version and normalizes equivalent UTC timestamps before deduplication.
+- Session records carry `schema_version`, `chain_id`, `tx_hash`, `session_id`, `device_id` and `submitted_at`. The producer watches direct campaign directories with the configured deployment ID. Ground-truth files and nested archives stay outside the stream.
+- Enriched records add `event_id`, `message_id`, `kind: "upsert"`, `features`, `context_missing`, and `session` (null if missing). An event waits up to `JOIN_WAIT_SECONDS` from its database arrival. A late session is stored for diagnosis while the original missing-context result is preserved. Kafka records with invalid schemas or keys are logged by source position.
+- A changed block hash triggers a rewind to the latest common ancestor. The enricher records orphan identities, retracts emitted orphan events, rebuilds the surviving loan state, and processes the replacement branch. A node reset that replaces the deployment block requires a fresh campaign, schema and topic prefix.
+
+Feature history is scoped to the actor and deployment and excludes the current event. Counts and distinct recipients use inclusive lower bounds at 60 seconds and one hour, respectively. `unique_recipients` counts distinct recipients over one hour, and `new_recipient` checks the actor's full prior history. `avg_amount` uses prior events of the same operation type. The average, ratio and elapsed time use null when their history is unavailable. `history_missing` indicates absent same-operation history. `active_loans` is measured before applying the current event. `operation_type` maps payment, issuance and repayment to 0, 1 and 2. Decimal arithmetic precedes explicit float conversion for the feature vector.
+
+### Start and verify Phase 3
+
+Use the live `data/deployments/phase2-reference.json` and `data/simulations/phase2-reference/sessions.jsonl` to replay the accepted reference. On a fresh checkout, first deploy and run a campaign using the Phase 2 instructions, then set `STREAM_DEPLOYMENT` to that deployment ID. Choose a new `STREAM_SCHEMA` and a matching unique `STREAM_TOPIC_PREFIX` (ending in a dot) for an independent stream on the same broker. Defaults are `defi_stream`, the unprefixed topic names above, `CHAIN_CONFIRMATIONS=0` and `JOIN_WAIT_SECONDS=5`. With positive confirmations, the latest events become eligible as further blocks are mined.
+
+```bash
+export LOCAL_UID=$(id -u) LOCAL_GID=$(id -g)
+phase3=(docker compose -f docker-compose.yml -f infrastructure/compose.phase3.yml --profile local --profile phase3)
+"${phase3[@]}" build stream-init
+"${phase3[@]}" up --no-build -d --wait --wait-timeout 90 collector session-producer enricher
+"${phase3[@]}" ps -a
+
+"${phase3[@]}" run --rm --no-deps -v "$PWD/tests:/workspace/tests:ro" \
+  stream-init unittest tests.test_phase3
+"${phase3[@]}" run --rm --no-deps -v "$PWD/tests:/workspace/tests:ro" \
+  -v "$PWD/data/simulations:/workspace/data/simulations:ro" \
+  stream-init tests.verify_phase3 --campaign phase2-reference
+```
+
+To verify continuous collection, start a new simulator run against the same deployment. The existing producer and collector pick up the appended sessions and new logs. Use a fresh run ID on each invocation.
+
+```bash
+docker compose -f docker-compose.yml -f infrastructure/compose.phase2.yml \
+  -f infrastructure/compose.phase3.yml --profile local --profile phase2 --profile phase3 \
+  run --rm --no-deps simulator simulator.generator \
+  --deployment-id phase2-reference --run-id phase3-demo --seed 73 --scenarios S1 S5 --count 2
+
+"${phase3[@]}" run --rm --no-deps -v "$PWD/tests:/workspace/tests:ro" \
+  -v "$PWD/data/simulations:/workspace/data/simulations:ro" \
+  stream-init tests.verify_phase3 --campaign phase3-demo
+```
+
+Use `"${phase3[@]}" stop collector session-producer enricher` to pause the pipeline. Start the same services again to resume from saved offsets and checkpoints. Keep the Compose files together when running both phases to avoid Compose's orphan-service warning.
+
+The reference validation matched all 32 accepted logs and session records. Kafka held 32 on-chain records, 32 sessions and 32 feature upserts. Database ingestion to enrichment averaged 231 ms (p95 255 ms) for that backfill. For the next eight live events, the same interval averaged 118 ms (p95 132 ms). These figures use database wall-clock timestamps. Anvil block timestamps follow the simulator's seeded timeline.
+
+The isolated integration test in `tests/exercise_phase3.py` covered both arrival orders, duplicates, invalid messages, missing and late context, orphan retractions and loan-state reconstruction. A disposable Anvil rollback produced an upsert, a retraction and a replacement upsert. The PostgreSQL checkpoints survived worker restart, and replaying an unsent outbox row preserved its feature record and message ID.

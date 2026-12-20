@@ -1,0 +1,68 @@
+x-stream: &stream
+  image: defi-fraud-streaming:phase3
+  build:
+    context: .
+    dockerfile: infrastructure/streaming.Dockerfile
+  profiles: [phase3]
+  networks: [pipeline]
+  user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+  environment:
+    PGHOST: postgres
+    PGDATABASE: ${POSTGRES_DB:-defi_fraud}
+    PGUSER: ${POSTGRES_USER:-defi}
+    PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+    STREAM_SCHEMA: ${STREAM_SCHEMA:-defi_stream}
+    STREAM_TOPIC_PREFIX: ${STREAM_TOPIC_PREFIX:-}
+    STREAM_DEPLOYMENT: ${STREAM_DEPLOYMENT:-phase2-reference}
+    CHAIN_CONFIRMATIONS: ${CHAIN_CONFIRMATIONS:-0}
+    JOIN_WAIT_SECONDS: ${JOIN_WAIT_SECONDS:-5}
+    STREAM_POLL_SECONDS: ${STREAM_POLL_SECONDS:-0.25}
+  volumes:
+    - type: bind
+      source: ./data/deployments
+      target: /workspace/data/deployments
+      read_only: true
+      bind:
+        create_host_path: false
+
+x-worker: &worker
+  <<: *stream
+  depends_on:
+    stream-init:
+      condition: service_completed_successfully
+  restart: unless-stopped
+  healthcheck:
+    test: [CMD, python, -c, "import os,time; f='/tmp/phase3-heartbeat'; raise SystemExit(not os.path.isfile(f) or time.time()-os.stat(f).st_mtime >= 45)"]
+    interval: 5s
+    timeout: 5s
+    retries: 5
+    start_period: 15s
+
+services:
+  stream-init:
+    <<: *stream
+    command: [ingestion.runtime, init]
+    depends_on:
+      anvil:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+  collector:
+    <<: *worker
+    command: [ingestion.blockchain_collector]
+  session-producer:
+    <<: *worker
+    command: [ingestion.producer]
+    volumes:
+      - type: bind
+        source: ./data/simulations
+        target: /workspace/data/simulations
+        read_only: true
+        bind:
+          create_host_path: false
+  enricher:
+    <<: *worker
+    command: [processing.consumer]
