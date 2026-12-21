@@ -486,3 +486,40 @@ All scores use the frozen Random Forest and operation-specific calibration. They
 The Phase 5 baseline loaded as 49 canonical transactions and predictions, 22 alerts and 14 confirmed proofs. Launching high-value payments from the browser added three scored payments. A loan-cycle run started through the API added nine scored events, including six alerts and four confirmed proofs. A second launch during an active job returned HTTP 409. The live totals reached 61 predictions, 28 alerts and 18 confirmed proofs.
 
 Chromium verified all five pages, their navigation, pagination, filters, record details, charts, evidence uploads and the 390-pixel mobile layout. The API returned the expected results for original and modified evidence, missing proofs, pending confirmations and unavailable dependencies. The original eight project services and the three monitoring services were healthy.
+
+## Phase 6.1 — DeFi Sentinel
+
+DeFi Sentinel is the React and TypeScript frontend foundation. Vite builds the app, Tailwind defines the shared styling, and React Router provides direct links to all seven workspaces. Live Overview uses Recharts for hourly activity and D3 for score distribution. Its metrics, transactions, alerts, confirmed proofs, and health come from the existing FastAPI service. It refreshes every ten seconds after each completed poll and retains the last successful results when a source fails.
+
+The DeFi Transaction Lab, Live Transaction Network, Investigation Center, Blockchain Audit, Machine Learning & Data Quality, and Infrastructure Monitoring routes have development states. Their full workflows are reserved for later sub-phases. Streamlit continues to provide the Phase 6 workflows.
+
+### Start Sentinel locally
+
+With the Phase 6 stack running, build and start only the Sentinel service from the repository root:
+
+```bash
+sentinel=(docker compose -f docker-compose.yml -f infrastructure/compose.phase3.yml \
+  -f infrastructure/compose.phase5.yml -f infrastructure/compose.phase6.yml \
+  -f infrastructure/compose.phase6.1.yml \
+  --profile local --profile phase3 --profile phase5 --profile phase6 --profile phase61)
+"${sentinel[@]}" config --quiet
+"${sentinel[@]}" build sentinel
+"${sentinel[@]}" up -d --no-deps --wait sentinel
+"${sentinel[@]}" ps
+```
+
+Open [DeFi Sentinel](http://127.0.0.1:3000) or [Streamlit](http://127.0.0.1:8501). Nginx serves the React app and proxies five read-only API routes under `/api/` on the same origin. The monitoring network connects Nginx to FastAPI. PostgreSQL, Kafka, and Anvil remain on the private pipeline network, and the frontend image has no pipeline secrets or runtime volumes. Stop Sentinel independently with `"${sentinel[@]}" stop sentinel`.
+
+### Build and test
+
+From `frontend/` with Node 26, run `npm ci`, `npm test`, and `npm run build`. The build runs the TypeScript check. `npm run dev` starts a local Vite server that proxies to the running FastAPI listener on port 8000.
+
+From the repository root, with the Chromium and Playwright dependencies documented above, run:
+
+```bash
+python -m tests.browse_phase61
+```
+
+This checks live data, all routes and direct URLs, chart controls, clipboard interaction, polling, API failure and recovery, loading and empty states, and desktop and mobile layouts. It saves screenshots to the Git-excluded `data/frontend/phase6.1/` directory. The tests do not launch simulations.
+
+The Phase 6.1 acceptance run displayed 64 canonical transactions and predictions, 29 active alerts, and 18 confirmed proofs. Before-and-after checks matched the persisted transaction, prediction, and proof rows and the frozen model checksum. All 12 local services were healthy.

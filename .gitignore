@@ -55,3 +55,9 @@ Thumbs.db
 
 # Phase 5 evidence and local verification outputs
 /data/evidence/
+
+# Phase 6.1 frontend dependencies and local browser outputs
+node_modules/
+/frontend/test-results/
+/frontend/playwright-report/
+/data/frontend/

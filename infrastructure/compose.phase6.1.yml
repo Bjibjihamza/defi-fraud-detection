@@ -1,0 +1,19 @@
+services:
+  sentinel:
+    image: defi-sentinel:phase6.1
+    build:
+      context: .
+      dockerfile: infrastructure/sentinel.Dockerfile
+    profiles: [phase61]
+    networks: [monitoring_edge]
+    ports:
+      - "127.0.0.1:3000:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8080/__sentinel_health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
