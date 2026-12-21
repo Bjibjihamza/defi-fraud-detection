@@ -37,8 +37,10 @@ def anvil_lock():
         yield
 
 
-def connect():
-    web3 = Web3(Web3.HTTPProvider(RPC_URL, request_kwargs={"timeout": 10}))
+def connect(provider=None):
+    if provider is None:
+        provider = Web3.HTTPProvider(RPC_URL, request_kwargs={"timeout": 10})
+    web3 = Web3(provider)
     if web3.eth.chain_id != CHAIN_ID or not web3.client_version.lower().startswith(
         "anvil/"
     ):

@@ -23,7 +23,27 @@ from simulator.local_chain import connect, identifier, load_deployment
 def verify_evidence(
     path, chain, registry, audit_start, *, alert_id=None, confirmations=0, queued=False
 ):
-    content = path.read_bytes()
+    return verify_evidence_bytes(
+        path.read_bytes(),
+        chain,
+        registry,
+        audit_start,
+        alert_id=alert_id,
+        confirmations=confirmations,
+        queued=queued,
+    )
+
+
+def verify_evidence_bytes(
+    content,
+    chain,
+    registry,
+    audit_start,
+    *,
+    alert_id=None,
+    confirmations=0,
+    queued=False,
+):
     try:
         metadata = json.loads(content)
     except (ValueError, RecursionError):

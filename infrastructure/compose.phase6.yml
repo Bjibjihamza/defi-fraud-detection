@@ -1,0 +1,103 @@
+x-monitor: &monitor
+  image: defi-fraud-monitoring:phase6
+  build:
+    context: .
+    dockerfile: infrastructure/phase6.Dockerfile
+    target: api
+  profiles: [phase6]
+  networks: [pipeline]
+  user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+  environment:
+    PGHOST: postgres
+    PGDATABASE: ${POSTGRES_DB:-defi_fraud}
+    PGUSER: ${POSTGRES_USER:-defi}
+    PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+    STREAM_SCHEMA: ${STREAM_SCHEMA:-defi_stream}
+    STREAM_TOPIC_PREFIX: ${STREAM_TOPIC_PREFIX:-}
+    STREAM_DEPLOYMENT: ${STREAM_DEPLOYMENT:-phase2-reference}
+    AUDIT_CONFIRMATIONS: ${AUDIT_CONFIRMATIONS:-0}
+  volumes:
+    - type: bind
+      source: ./data/deployments
+      target: /workspace/data/deployments
+      read_only: true
+      bind:
+        create_host_path: false
+
+services:
+  phase6-init:
+    <<: *monitor
+    command: [python, -m, backend.simulations, init]
+    depends_on:
+      phase5-init:
+        condition: service_completed_successfully
+
+  simulation-runner:
+    <<: *monitor
+    command: [python, -m, backend.simulations]
+    depends_on:
+      phase6-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    volumes:
+      - type: bind
+        source: ./data/deployments
+        target: /workspace/data/deployments
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./data/simulations
+        target: /workspace/data/simulations
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: [CMD, python, -c, "import os,time; f='/tmp/simulation-heartbeat'; raise SystemExit(not os.path.isfile(f) or time.time()-os.stat(f).st_mtime >= 12)"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+
+  api:
+    <<: *monitor
+    command: [python, -m, uvicorn, backend.api:app, --host, 0.0.0.0, --port, "8000"]
+    depends_on:
+      phase6-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    networks: [pipeline, monitoring_edge]
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/live',timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+
+  dashboard:
+    image: defi-fraud-dashboard:phase6
+    build:
+      context: .
+      dockerfile: infrastructure/phase6.Dockerfile
+      target: dashboard
+    profiles: [phase6]
+    networks: [monitoring_edge]
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    environment:
+      MONITORING_API_URL: http://api:8000
+    command: [python, -m, streamlit, run, dashboard/app.py]
+    ports:
+      - "127.0.0.1:8501:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:8501/_stcore/health',timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+
+networks:
+  monitoring_edge:
+    driver: bridge

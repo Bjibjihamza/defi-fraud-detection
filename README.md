@@ -403,3 +403,86 @@ The six-event streaming run averaged 40.94 ms inside the scoring call (58.97 ms 
 The disposable run recovered a mined failure after restoring the audit role. Duplicate delivery and restart recovered the same proof transaction. A chain rollback retained the old prediction and proof history, then produced revision 1 when the same simulator transaction was included on the replacement branch.
 
 The model emits experimental anomaly scores. The synthetic test recall remains 32.12% elevated and 18.14% critical, and the synthetic data has no anomalous repayment labels. The local repayment cadence differs from the synthetic test distribution. The proof establishes file integrity and its registry record, while fraud assessment requires investigation.
+
+## Phase 6 — Monitoring API and dashboard
+
+FastAPI reads the current chain, enrichment, scoring and audit records from PostgreSQL. It checks the live AuditRegistry for evidence verification and queries Kafka for consumer lag. Streamlit renders the API responses in five views. Overview tracks canonical activity and infrastructure. Transactions exposes filters, event revisions and feature snapshots. Fraud Alerts displays experimental anomaly scores and the applicable thresholds. Blockchain Audit shows anchor records and verifies uploaded evidence. Simulation launches predefined campaigns and polls for receipts, predictions and alerts.
+
+The API and dashboard bind to loopback. PostgreSQL, Kafka and Anvil stay on the existing internal Docker network. The dashboard calls the API server-side. The API can enqueue jobs in PostgreSQL, while a separate runner executes the existing simulator with a fixed entry point, the configured Anvil deployment, a stored random seed and three actions or loan cycles per run. The database allows only one queued or running dashboard job. The runner also shares the existing Anvil lock with the simulator and audit worker. Jobs interrupted after submission preserve recorded receipts and report failure so they can be inspected without replaying transactions.
+
+### Start monitoring
+
+Start with the local Phase 2 deployment, the frozen Phase 4 artifact and the Phase 3 and 5 configuration documented above. Run from the repository root.
+
+```bash
+phase6=(docker compose -f docker-compose.yml -f infrastructure/compose.phase3.yml \
+  -f infrastructure/compose.phase5.yml -f infrastructure/compose.phase6.yml \
+  --profile local --profile phase3 --profile phase5 --profile phase6)
+"${phase6[@]}" config --quiet
+"${phase6[@]}" build api dashboard
+"${phase6[@]}" up -d --wait --wait-timeout 180 api simulation-runner dashboard
+"${phase6[@]}" ps
+```
+
+Open the dashboard at [http://127.0.0.1:8501](http://127.0.0.1:8501) and the API docs at [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs). To stop the three monitoring services, run `"${phase6[@]}" stop dashboard api simulation-runner`. Their persisted jobs remain in PostgreSQL.
+
+### API resources
+
+| Method and path | Response and supported filters |
+|---|---|
+| `GET /health` | Local network, dependency reachability, Anvil head and Kafka lag by consumer group. A dependency outage can return HTTP 503 with the individual service statuses. |
+| `GET /metrics` | Current operation, prediction, alert and proof counts, separate historical counts, UTC activity buckets, collector checkpoint and pipeline backlog. |
+| `GET /transactions` | Paged events filtered by `wallet`, `operation`, `chain_id`, `tx_hash`, UTC `start` or exclusive `end`, and `scope` (`canonical`, `historical`, `all`). |
+| `GET /transactions/{event_id}` | Event, features, predictions and orphan metadata. Set `revision` to inspect a specific version. |
+| `GET /transactions/{event_id}/predictions` | Paged scoring history, including model version, thresholds, retraction time and canonical state. |
+| `GET /alerts` | Paged alerts filtered by severity, `status` (`active`, `retracted`, `all`) or `proof_status`. |
+| `GET /alerts/{alert_id}` | Alert and its exact event revision, prediction and linked proof. |
+| `GET /proofs`, `GET /proofs/{alert_id}` | Persisted audit records with the original and anchoring references, digest and gas accounting. The list supports `status` and `scope`. |
+| `POST /proofs/{alert_id}/verify` | Upload up to 64 KiB of original bytes. Accepts `application/json` or `application/octet-stream` and returns `VERIFIED`, `MISMATCH`, `PENDING`, `MISSING` or `UNAVAILABLE`. |
+| `POST /simulations` | Queues a predefined scenario (`S1`–`S6`). Returns HTTP 202 with a status URL, or HTTP 409 when another dashboard job is active. |
+| `GET /simulations`, `GET /simulations/{run_id}` | Recent jobs and execution detail. The run shows recorded receipts immediately and attaches pipeline results as they persist. |
+
+Responses carry `schema_version: 1`. List resources take `limit` (1–100) and `offset`. The event identity is `chain_id:transaction_hash:log_index`. UTC dates are ISO 8601. Raw amounts, outstanding debt and gas prices are decimal strings. The dashboard applies the deployment's token decimal count for display. Current metrics include canonical rows and exclude orphaned anchors. Scored historical revisions retain full event snapshots. An event orphaned before scoring may have only block hash and revision metadata in the existing store.
+
+### Verify evidence and run a simulation
+
+Select a confirmed entry in Blockchain Audit and supply its original evidence file from `data/evidence/`, or call the API with the file bytes. Apply any modifications to a copy for a mismatch test.
+
+```bash
+alert_id=$(python3 -c 'import json, urllib.request; print(json.load(urllib.request.urlopen("http://127.0.0.1:8000/proofs?status=CONFIRMED&limit=1"))["items"][0]["alert_id"])')
+curl -fsS -H 'Content-Type: application/json' \
+  --data-binary "@data/evidence/${alert_id#0x}.json" \
+  "http://127.0.0.1:8000/proofs/${alert_id}/verify"
+```
+
+Choose a scenario in Simulation and select **Launch simulation**. The page refreshes every three seconds and shows the submitted transactions, scores and alert IDs as the pipeline processes them. The equivalent API commands are:
+
+```bash
+run_id=$(curl -fsS -H 'Content-Type: application/json' \
+  -d '{"scenario":"S1"}' http://127.0.0.1:8000/simulations \
+  | python3 -c 'import json, sys; print(json.load(sys.stdin)["run_id"])')
+curl -fsS "http://127.0.0.1:8000/simulations/${run_id}"
+```
+
+Run the API checks without adding transactions, or explicitly launch one test run:
+
+```bash
+python3 -m tests.verify_phase6
+python3 -m tests.verify_phase6 --launch S1
+```
+
+The optional browser test uses Chromium through Playwright. Add `--launch` only when you want the test to submit three development payments.
+
+```bash
+python -m pip install playwright==1.66.1
+python -m playwright install --with-deps chromium
+python -m tests.browse_phase6
+```
+
+All scores use the frozen Random Forest and operation-specific calibration. They are experimental anomaly indicators. Independent synthetic-test recall was 32.12% at elevated severity and 18.14% at critical severity. The test sets contain no anomalous repayments, and repayment behavior on the live local chain differs from the synthetic data. Keep these monitoring services on localhost for development use.
+
+### Observed local validation
+
+The Phase 5 baseline loaded as 49 canonical transactions and predictions, 22 alerts and 14 confirmed proofs. Launching high-value payments from the browser added three scored payments. A loan-cycle run started through the API added nine scored events, including six alerts and four confirmed proofs. A second launch during an active job returned HTTP 409. The live totals reached 61 predictions, 28 alerts and 18 confirmed proofs.
+
+Chromium verified all five pages, their navigation, pagination, filters, record details, charts, evidence uploads and the 390-pixel mobile layout. The API returned the expected results for original and modified evidence, missing proofs, pending confirmations and unavailable dependencies. The original eight project services and the three monitoring services were healthy.
