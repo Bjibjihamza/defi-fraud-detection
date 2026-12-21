@@ -1,0 +1,78 @@
+x-phase5: &phase5
+  image: defi-fraud-phase5:local
+  build:
+    context: .
+    dockerfile: infrastructure/phase5.Dockerfile
+  profiles: [phase5]
+  networks: [pipeline]
+  user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+  environment:
+    PGHOST: postgres
+    PGDATABASE: ${POSTGRES_DB:-defi_fraud}
+    PGUSER: ${POSTGRES_USER:-defi}
+    PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+    STREAM_SCHEMA: ${STREAM_SCHEMA:-defi_stream}
+    STREAM_TOPIC_PREFIX: ${STREAM_TOPIC_PREFIX:-}
+    STREAM_DEPLOYMENT: ${STREAM_DEPLOYMENT:-phase2-reference}
+    AUDIT_CONFIRMATIONS: ${AUDIT_CONFIRMATIONS:-0}
+    AUDIT_RETRY_SECONDS: ${AUDIT_RETRY_SECONDS:-2}
+  volumes:
+    - type: bind
+      source: ./data/deployments
+      target: /workspace/data/deployments
+      read_only: true
+      bind:
+        create_host_path: false
+
+x-phase5-worker: &phase5-worker
+  <<: *phase5
+  depends_on:
+    phase5-init:
+      condition: service_completed_successfully
+  restart: unless-stopped
+  healthcheck:
+    test: [CMD, python, -c, "import os,time; f='/tmp/phase3-heartbeat'; raise SystemExit(not os.path.isfile(f) or time.time()-os.stat(f).st_mtime >= 45)"]
+    interval: 5s
+    timeout: 5s
+    retries: 5
+    start_period: 15s
+
+services:
+  phase5-init:
+    <<: *phase5
+    command: [ingestion.runtime, init]
+    depends_on:
+      stream-init:
+        condition: service_completed_successfully
+  ml-worker:
+    <<: *phase5-worker
+    command: [processing.inference_worker]
+    volumes:
+      - type: bind
+        source: ./data/ml/phase4-study/frozen
+        target: /workspace/model
+        read_only: true
+        bind:
+          create_host_path: false
+  audit-worker:
+    <<: *phase5-worker
+    command: [audit.blockchain_writer]
+    volumes:
+      - type: bind
+        source: ./data/deployments
+        target: /workspace/data/deployments
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./data/evidence
+        target: /workspace/data/evidence
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./data/simulations/.anvil.lock
+        target: /workspace/data/simulations/.anvil.lock
+        read_only: true
+        bind:
+          create_host_path: false

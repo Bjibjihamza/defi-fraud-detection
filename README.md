@@ -335,3 +335,71 @@ These are results on the new holdout. The original 74.88% elevated false-positiv
 The selected model missed 1,059 of 1,560 test anomalies at the elevated cutoff and 1,277 at the critical cutoff. The 1% critical false-positive budget applies per operation on validation. The observed test rate was 1.06% overall and 1.11% for payments. The live records supply compatibility and distribution evidence only.
 
 Use `data/ml/phase4-study/frozen/model.joblib` for the selected Random Forest `random_forest-v2-2d1e66f40d4c`. The reusable inference interface also loads the original artifact. Both model versions and all study datasets and reports remain local.
+
+## Real-time inference and audit proofs
+
+On the private local network, the ML worker consumes `transactions.enriched` with group `phase5-inference-v1`. It validates each envelope against the canonical enrichment stored by Phase 3 and scores it with the read-only Random Forest artifact `random_forest-v2-2d1e66f40d4c`. The worker checks the approved file checksum before loading joblib. The operation-specific validation ranks and thresholds remain frozen. The elevated rank is 95 and the critical rank is 99.
+
+| Storage or message | Contract |
+| --- | --- |
+| `prediction_events`, `predictions` | Immutable event and feature snapshots keyed by event ID and revision, with prediction identity extended by model version. The current prediction has a unique index. Scores, thresholds, decision times and measured scoring time are persisted. |
+| `alerts`, `prediction_retractions` | One alert per elevated or critical prediction. A retraction marks the old prediction and alert. The replacement has a separate revision and history. |
+| `alerts.critical` | Schema-v1 `critical` envelope keyed by the alert ID, with event ID, revision and model version. The prediction, alert and Kafka outbox row commit in one transaction. |
+| `audit_proofs`, `audit_attempts` | Durable audit queue, evidence fingerprint, receipt metadata and history of actual anchoring transactions. The audit consumer group is `phase5-audit-v1`. |
+
+Both consumer groups commit offsets after PostgreSQL commits. Stable IDs make replay idempotent. A critical envelope refers to a previously persisted alert. Both the current database revision and its canonical Anvil block hash must match before sending an audit transaction.
+
+### Evidence and anchoring
+
+The alert ID is the lowercase, `0x`-prefixed SHA-256 of the canonical JSON array `["defi-alert-v1", event_id, model_version, revision, block_hash]`. The registry's bytes32 event identifier is SHA-256 of the UTF-8 event ID string. Both are passed to the contract as 32-byte values.
+
+The original evidence lives in `data/evidence/<alert-id-without-0x>.json`. Encoding uses UTF-8, sorted object keys, compact separators and one trailing LF. The document contains the alert and event identities, original chain and transaction metadata, exact decimal-string token amount, score, severity, threshold, model version, feature snapshot and UTC decision timestamp. The evidence is written without overwriting an existing file, and its SHA-256 digest commits to PostgreSQL before submission.
+
+Audit work progresses through `PENDING`, `SUBMITTED`, `CONFIRMED` or `FAILED`. After an interrupted attempt the worker checks the registry first and reconciles the transaction receipt by alert ID. Retries retain the evidence and identity. The writer records gas used, effective gas price, issuer, transaction hash, block number and block hash. It uses the dedicated unlocked Anvil auditor from the deployment manifest. The simulator and writer share a lock so an audit transaction cannot consume a block timestamp reserved by the simulator.
+
+A retraction preserves the prediction, evidence and audit history. If a chain rollback removes an already anchored proof, `anchor_orphaned_at` identifies the historical receipt. The verifier then reports current registry availability. The local workers use a private network and Anvil development accounts. The audit service is bound to the deployment manifest. Maintain the evidence storage alongside its database records.
+
+### Run and verify
+
+From the repository root, start Phase 3 using its documented commands. Ensure that the approved Phase 4 artifact and metadata exist under `data/ml/phase4-study/frozen/`. The reproduction workflow above regenerates that artifact with the same checksum. Phase 2 deployment creates the simulator's `.anvil.lock` file.
+
+```bash
+mkdir -p data/evidence
+export LOCAL_UID=$(id -u) LOCAL_GID=$(id -g)
+phase5=(docker compose -f docker-compose.yml -f infrastructure/compose.phase3.yml \
+  -f infrastructure/compose.phase5.yml --profile local --profile phase3 --profile phase5)
+"${phase5[@]}" build phase5-init
+"${phase5[@]}" up --no-build -d --wait --wait-timeout 120 ml-worker audit-worker
+"${phase5[@]}" ps -a
+
+"${phase5[@]}" run --rm --no-deps -v "$PWD/tests:/workspace/tests:ro" \
+  phase5-init unittest -v tests.test_phase5
+
+"${phase5[@]}" run --rm --no-deps -v "$PWD/tests:/workspace/tests:ro" \
+  -v "$PWD/data/ml/phase4-study/diagnostics/live_predictions.jsonl:/verification/phase4-predictions.jsonl:ro" \
+  audit-worker tests.verify_phase5 > data/evidence/verification-report.json
+```
+
+The standalone verifier reads the file and AuditRegistry directly. Its statuses are `VERIFIED`, `MISMATCH`, `MISSING`, `PENDING` and `UNAVAILABLE`. Use `--confirmations` to require additional canonical blocks. The optional `--alert-id ... --local-status` uses the database to distinguish an unmined local job from a missing registry entry. `--compare` returns the bit difference between two file fingerprints.
+
+```bash
+alert_id=$(python3 -c 'import json; print(json.load(open("data/evidence/verification-report.json"))["verification"]["original"]["alert_id"])')
+evidence="data/evidence/${alert_id#0x}.json"
+"${phase5[@]}" run --rm --no-deps audit-worker audit.verifier "$evidence"
+"${phase5[@]}" run --rm --no-deps audit-worker audit.verifier "$evidence" \
+  --compare data/evidence/verification/one_digit_changed.json
+"${phase5[@]}" run --rm --no-deps audit-worker audit.verifier \
+  data/evidence/verification/one_digit_changed.json --alert-id "$alert_id"
+```
+
+`AUDIT_CONFIRMATIONS` defaults to zero additional blocks on local instant-mining Anvil. A positive setting requires further blocks to confirm the current proof. `AUDIT_RETRY_SECONDS` controls retry spacing. With Phase 2 artifacts and the images already built, `bash tests/exercise_phase5.sh` runs the real transaction failure, retry, duplicate delivery, restart and rollback checks in a disposable Compose project.
+
+### Observed local run
+
+All 43 reference events matched the frozen offline predictions exactly. They produced 25 normal, eight elevated and ten critical predictions. Six additional simulator events flowed through collection, enrichment and inference automatically, bringing totals to 49 predictions, 22 alerts and 14 confirmed proofs. All 14 evidence files matched the registry and PostgreSQL receipt records. One changed digit produced a digest mismatch and changed 118 of 256 digest bits. Missing, pending and unavailable verification states were exercised.
+
+The six-event streaming run averaged 40.94 ms inside the scoring call (58.97 ms p95) and 294.88 ms from enrichment persistence to prediction persistence (400.60 ms p95). Its four critical alerts averaged 504.75 ms from alert to confirmation, including 342.46 ms before sending and 162.28 ms from submission start to receipt observation. No additional confirmation blocks were required. Receipt observation includes RPC and worker polling. Using wall-clock simulator submission timestamps with one-second precision, the mean submission-to-score interval was 1.14 s and submission-to-proof was 1.67 s. Simulated block timestamps are separate from these measurements. Successful anchors used 94,367–94,391 gas each, with effective gas prices of 1,000,000,008–1,000,000,014 wei in this run.
+
+The disposable run recovered a mined failure after restoring the audit role. Duplicate delivery and restart recovered the same proof transaction. A chain rollback retained the old prediction and proof history, then produced revision 1 when the same simulator transaction was included on the replacement branch.
+
+The model emits experimental anomaly scores. The synthetic test recall remains 32.12% elevated and 18.14% critical, and the synthetic data has no anomalous repayment labels. The local repayment cadence differs from the synthetic test distribution. The proof establishes file integrity and its registry record, while fraud assessment requires investigation.

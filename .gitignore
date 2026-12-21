@@ -52,3 +52,6 @@ Thumbs.db
 
 # Phase 4 generated datasets, artifacts and evaluation reports
 /data/ml/
+
+# Phase 5 evidence and local verification outputs
+/data/evidence/
