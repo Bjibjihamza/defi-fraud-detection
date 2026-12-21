@@ -1,0 +1,10 @@
+**
+!machine_learning/
+!machine_learning/*.py
+!machine_learning/requirements.txt
+!ingestion/
+!ingestion/schemas.py
+!processing/
+!processing/feature_engineering.py
+!tests/
+!tests/test_phase4.py

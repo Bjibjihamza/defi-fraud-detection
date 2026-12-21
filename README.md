@@ -1,6 +1,6 @@
 # DeFi fraud detection
 
-Academic prototype for real-time fraud detection in DeFi transactions, with machine learning and on-chain audit proofs. The technical specification, `Cahier_des_charges_technique_Groupe4.pdf`, is local project documentation under `docs/`. This repository covers Phases 1 and 2.
+Academic prototype for real-time fraud detection in DeFi transactions, with machine learning and on-chain audit proofs. The technical specification, `Cahier_des_charges_technique_Groupe4.pdf`, is local project documentation under `docs/`. The stack covers local infrastructure, DeFi simulation, streaming enrichment and offline anomaly detection.
 
 ## Local infrastructure
 
@@ -212,3 +212,126 @@ Use `"${phase3[@]}" stop collector session-producer enricher` to pause the pipel
 The reference validation matched all 32 accepted logs and session records. Kafka held 32 on-chain records, 32 sessions and 32 feature upserts. Database ingestion to enrichment averaged 231 ms (p95 255 ms) for that backfill. For the next eight live events, the same interval averaged 118 ms (p95 132 ms). These figures use database wall-clock timestamps. Anvil block timestamps follow the simulator's seeded timeline.
 
 The isolated integration test in `tests/exercise_phase3.py` covered both arrival orders, duplicates, invalid messages, missing and late context, orphan retractions and loan-state reconstruction. A disposable Anvil rollback produced an upsert, a retraction and a replacement upsert. The PostgreSQL checkpoints survived worker restart, and replaying an unsent outbox row preserved its feature record and message ID.
+
+## Offline anomaly detection
+
+Phase 4 generates synthetic DeFi histories, fits an Isolation Forest and a statistical baseline, and scores records using a frozen artifact. The model commands run in a Python 3.12.16 container with pinned dependencies and networking disabled. The running enricher still publishes feature records independently.
+
+### Generate, train and evaluate
+
+Run these commands from the repository root in Bash. Each generation, training and evaluation command expects a fresh output directory. Use new paths to repeat an experiment you want to retain.
+
+```bash
+mkdir -p data/ml
+docker build -f infrastructure/ml.Dockerfile -t defi-fraud-ml:phase4 .
+ml=(docker run --rm --network none --user "$(id -u):$(id -g)" \
+  -v "$PWD/data/ml:/workspace/data/ml" defi-fraud-ml:phase4)
+
+"${ml[@]}" machine_learning.generate_dataset --seed 202604 --output data/ml/phase4-dataset
+"${ml[@]}" machine_learning.train --seed 731 --dataset data/ml/phase4-dataset \
+  --output data/ml/phase4-model
+"${ml[@]}" machine_learning.evaluate --artifact data/ml/phase4-model/model.joblib \
+  --dataset data/ml/phase4-dataset --output data/ml/phase4-evaluation
+"${ml[@]}" unittest -v tests.test_phase4
+```
+
+The dataset manifest identifies it as `synthetic_offline` and records campaign seeds, counts and synthetic chain ID `313370004`. Each split has independent wallets, campaigns and event IDs. Payments and loans vary with wallet profiles. Normal activity includes large payments, batches, new recipients and overlapping loans, so the scenarios overlap on their intended signals. Each wallet has a normal warm-up history before scored records. `events.jsonl` and `sessions.jsonl` include warm-up data in the existing wire formats. `enriched.jsonl` contains scored rows only. `ground_truth.jsonl` holds scenario IDs and labels separately, linked by event ID. These files are for offline experiments.
+
+Feature calculation calls the same point-in-time function as the enricher, before applying the current payment or loan update to history. The model matrix only includes the 11 declared features. Wallet, transaction and session identifiers, scenario and split names, campaign seeds, and absolute timestamps stay outside the matrix. Relative time and prior transaction counts remain behavioral features. Full-size generation repeated byte-for-byte, and recomputation from raw history matched all 15,000 feature vectors.
+
+### Models and calibration
+
+The Isolation Forest uses 200 trees, a 512-row subsample, all features per tree, no bootstrap, automatic contamination and seed 731. Numerical features undergo `log1p`, training-median imputation with missingness indicators, then robust scaling. Booleans pass through and operation type uses fixed one-hot columns. The rule baseline takes the maximum ratio to the training 95th percentile for the operation across amount, amount ratio, and one-minute and one-hour counts.
+
+The training command fits both detectors and preprocessing on the normal training split. It uses validation scores to map each model's raw anomaly score linearly between its validation 1st and 99th percentiles, clipped to 0–100. The elevated cutoff maximizes validation F1, with ties favoring a lower false-positive rate and a higher cutoff. The critical cutoff is above elevated and maximizes validation recall at a validation false-positive rate of at most 2%. The risk indicator expresses relative anomaly severity. It does not estimate the probability of fraud. Evaluation loads the frozen artifact and checks that test campaigns are disjoint from fit and validation campaigns.
+
+The artifact directory contains `model.joblib` and `metadata.json` with the learned preprocessing, feature order, thresholds, dependency versions and provenance. Load joblib artifacts from a trusted source. The evaluation directory contains `metrics.json`, `precision_recall.png` and `confusion_matrices.png`. Metrics include both alert cutoffs and breakdowns by scenario, operation and campaign. Single-class groups have undefined average precision.
+
+### Observed held-out results
+
+| Split | Campaigns | Normal | Anomalous | Warm-up events excluded |
+| --- | ---: | ---: | ---: | ---: |
+| Train | 8 | 10,000 | 0 | 2,048 |
+| Validation | 4 | 1,441 | 559 | 1,040 |
+| Test | 6 | 2,201 | 799 | 1,203 |
+
+| Detector | Elevated / critical cutoff | Precision | Recall | F1 | PR-AUC (AP) | False-positive rate | Confusion counts (TN, FP, FN, TP) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Isolation Forest | 16.36 / 86.90 | 28.87% | 83.73% | 0.429 | 0.407 | 74.88% | 553, 1,648, 130, 669 |
+| Statistical rules | 28.78 / 66.25 | 48.95% | 58.57% | 0.533 | 0.519 | 22.17% | 1,713, 488, 331, 468 |
+
+The metrics in the table use the elevated cutoff. At the critical cutoff, Isolation Forest reached 73.20% precision, 8.89% recall and 1.18% false positives. The baseline reached 81.72% precision, 9.51% recall and 0.77% false positives. Isolation Forest showed 100% elevated recall for unusual loan originations because it flagged every test loan issuance and repayment, including the normal ones. Both models exceeded the 26.63% positive-class fraction in average precision. Across 100 held-out label shuffles, mean AP was 0.267 for Isolation Forest and 0.268 for the baseline. The elevated Isolation Forest cutoff produces too many false positives for operational alerting in this experiment.
+
+### Score a live-record snapshot without joining the streaming consumer group
+
+With Phase 3 running, read the 43-record reference snapshot directly from partition 0 and score it offline. The Kafka command reads by offset and leaves the enricher's consumer group offsets alone.
+
+```bash
+mkdir -p data/ml/phase4-live
+docker compose exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server kafka:9092 --topic transactions.enriched \
+  --partition 0 --offset earliest --max-messages 43 --timeout-ms 15000 \
+  > data/ml/phase4-live/enriched.jsonl
+
+"${ml[@]}" machine_learning.predict --artifact data/ml/phase4-model/model.joblib \
+  --input data/ml/phase4-live/enriched.jsonl > data/ml/phase4-live/predictions.jsonl
+docker run --rm --network none --user "$(id -u):$(id -g)" \
+  -v "$PWD/data/ml:/workspace/data/ml:ro" \
+  -e PHASE4_LIVE_RECORDS=data/ml/phase4-live/enriched.jsonl \
+  -e PHASE4_ARTIFACT=data/ml/phase4-model/model.joblib \
+  defi-fraud-ml:phase4 unittest -v tests.test_phase4
+```
+
+`machine_learning.predict.predict(artifact, enriched_record)` returns the risk score, severity and model version. All 43 live upserts scored deterministically across batch and single-record inference and artifact reloads. The sample had 30 elevated and 13 critical scores. These records have no fraud labels and validate interface compatibility only. The evaluation represents synthetic behaviors and local test data, so the thresholds are experimental.
+
+### Phase 4 improvement study
+
+The original dataset, model, test metrics and live predictions remain under `data/ml/phase4-{dataset,model,evaluation,live}/`. The study uses the original 10,000 normal rows for both Isolation Forest approaches and the statistical baseline. A separate set of 12 labeled synthetic campaigns trains the Random Forest. All study splits use the original scenario generator and the same 11 point-in-time features.
+
+```bash
+docker build -f infrastructure/ml.Dockerfile -t defi-fraud-ml:phase4-study .
+study=(docker run --rm --network none --user "$(id -u):$(id -g)" \
+  -v "$PWD/data/ml:/workspace/data/ml" defi-fraud-ml:phase4-study)
+root=data/ml/phase4-study
+
+"${study[@]}" machine_learning.study_dataset --output "$root/data" --split supervised
+"${study[@]}" machine_learning.study_dataset --output "$root/data" --split validation
+"${study[@]}" machine_learning.study fit --original data/ml/phase4-dataset \
+  --data "$root/data" --output "$root/frozen"
+"${study[@]}" machine_learning.study_dataset --output "$root/data" --split test \
+  --frozen "$root/frozen"
+"${study[@]}" machine_learning.study test --data "$root/data" --frozen "$root/frozen" \
+  --output "$root/results"
+"${study[@]}" machine_learning.study_diagnostics --original data/ml/phase4-dataset \
+  --original-model data/ml/phase4-model/model.joblib --data "$root/data" \
+  --frozen "$root/frozen" --live data/ml/phase4-live/enriched.jsonl --output "$root/diagnostics"
+"${study[@]}" machine_learning.predict --artifact "$root/frozen/model.joblib" \
+  --input data/ml/phase4-live/enriched.jsonl
+```
+
+| Study split | Campaigns | Normal | Anomalous |
+| --- | ---: | ---: | ---: |
+| Supervised training | 12 | 8,685 | 3,315 |
+| Validation | 8 | 2,878 | 1,122 |
+| Final test | 10 | 4,440 | 1,560 |
+
+Each detector learns preprocessing from its training rows. The operation-specific Isolation Forests fit separate transforms and estimators for payments, loan originations and repayments. Operation type routes the record to its detector. The Random Forest uses 300 trees, maximum depth 10, minimum leaf size 12, square-root feature sampling, balanced subsample weights and seed 731.
+
+Each score is the percentage of normal validation scores for the same operation that are strictly lower than the raw score. This conservatively handles ties. Elevated and critical thresholds are 95 and 99 on that scale, corresponding to validation false-positive budgets of 5% and 1% per operation. The original global Isolation Forest had a pooled F1 cutoff of 16.36. It flagged every normal training loan issuance and repayment at that operating point, and every normal loan operation in the original test. The original normal-test median risk was 20.80 for payments, 54.24 for loan originations and 50.57 for repayments. Normal loans had distinct feature distributions even during training. Median origination amount was 145.37 DUSD versus 59.24 DUSD for payments, and normal repayments typically followed 486 seconds after the preceding operation with one active loan, versus 185 seconds and zero active loans for payments. Pooled preprocessing and one cutoff left these operation-specific score distributions unaccounted for.
+
+Random Forest was frozen before generating the test split. It achieved the highest validation recall among the ML candidates at the elevated budget. Its validation recall was 32.44% at 4.93% false positives, compared with 18.45% for the per-operation forests and 17.74% for the global forest at the same observed false-positive rate. The statistical baseline reached 12.39% recall at 3.06% false positives because tied scores left part of its budget unused.
+
+| Detector | Elevated precision | Elevated recall | Elevated F1 | AP | Elevated FPR | Critical precision | Critical recall | Critical F1 | Critical FPR |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Global Isolation Forest | 59.42% | 16.99% | 0.264 | 0.467 | 4.08% | 69.90% | 4.62% | 0.087 | 0.70% |
+| Per-operation Isolation Forests | 60.78% | 18.97% | 0.289 | 0.454 | 4.30% | 66.67% | 3.33% | 0.063 | 0.59% |
+| Random Forest | 70.96% | 32.12% | 0.442 | 0.588 | 4.62% | 85.76% | 18.14% | 0.299 | 1.06% |
+| Statistical baseline | 62.50% | 12.18% | 0.204 | 0.442 | 2.57% | 67.61% | 3.08% | 0.059 | 0.52% |
+
+These are results on the new holdout. The original 74.88% elevated false-positive rate came from a different holdout and a pooled F1 decision rule. `results/metrics.json` contains each confusion matrix and operation, scenario and campaign breakdowns. A descriptive test ROC comparison at exactly 5% FPR gave recall of 21.28%, 20.13%, 33.41% and 20.85% for global Isolation Forest, per-operation Isolation Forests, Random Forest and baseline, respectively. The matched-FPR calculation left the frozen thresholds unchanged.
+
+`diagnostics/diagnostics.json` contains data-quality and shift checks. Regeneration reproduced all new files byte-for-byte, and feature recomputation from chronological history matched all 37,000 original and study rows. The original and study splits had disjoint event, actor, contract and session identifiers. The 43 unlabeled local records validated the prediction interface and revealed a cadence shift. All 12 local repayments followed their previous operation by 60 seconds, compared with a 526-second median for synthetic test repayments. The selected model scored seven local repayments critical and five elevated. Repayment anomaly recall remains unmeasured because every synthetic repayment carries a normal label.
+
+The selected model missed 1,059 of 1,560 test anomalies at the elevated cutoff and 1,277 at the critical cutoff. The 1% critical false-positive budget applies per operation on validation. The observed test rate was 1.06% overall and 1.11% for payments. The live records supply compatibility and distribution evidence only.
+
+Use `data/ml/phase4-study/frozen/model.joblib` for the selected Random Forest `random_forest-v2-2d1e66f40d4c`. The reusable inference interface also loads the original artifact. Both model versions and all study datasets and reports remain local.

@@ -49,3 +49,6 @@ Thumbs.db
 
 # Local project specification
 /docs/Cahier_des_charges_technique_Groupe4.pdf
+
+# Phase 4 generated datasets, artifacts and evaluation reports
+/data/ml/
