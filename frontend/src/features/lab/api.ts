@@ -1,3 +1,4 @@
+import type { Stages } from '../../components/Lifecycle';
 import { get } from '../../api/client';
 import type { Operation, Page, Severity, Transaction } from '../../api/types';
 
@@ -63,8 +64,6 @@ export interface CampaignRequest {
 export type LabRequest = ManualRequest | CampaignRequest;
 type RunStatus = 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
 type StepStatus = 'PREPARING' | 'SUBMITTED' | 'MINED' | 'FAILED' | 'INCOMPLETE';
-type StageStatus = 'COMPLETE' | 'PENDING' | 'FAILED' | 'INCOMPLETE' | 'NOT_APPLICABLE';
-type Stage = 'submitted' | 'mined' | 'collected' | 'correlated' | 'features' | 'prediction' | 'alert' | 'proof';
 
 export interface RunSummary {
   schema_version: 1;
@@ -103,7 +102,7 @@ export interface LabStep {
     anchor_tx_hash: string | null; anchor_block: number | null;
     submitted_at: string | null; confirmed_at: string | null;
   } | null;
-  stages: Record<Stage, { state: StageStatus; at: string | null }>;
+  stages: Stages;
 }
 
 export interface Run extends RunSummary {

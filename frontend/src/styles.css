@@ -218,6 +218,7 @@ button.mobile-menu, .mobile-sidebar { display: none; }
 }
 .hash-button svg { color: #849acb; }
 .hash-button:hover { color: #e3eaff; }
+.record-link { display: block; width: max-content; margin-top: 4px; font-size: 11px; color: #b0c2ff; text-decoration: underline; text-underline-offset: 2px; }
 .table-meta { display: block; margin-top: 2px; color: var(--color-dim); font-size: 10px; white-space: nowrap; }
 .operation { display: inline-flex; align-items: center; gap: 5px; color: #d3def2; white-space: nowrap; }
 .operation svg { color: var(--color-chain); }
@@ -232,6 +233,11 @@ button.mobile-menu, .mobile-sidebar { display: none; }
 .alert-description strong { line-height: 1.35; font-size: 12px; font-weight: 620; }
 .alert-description time { margin-top: 3px; color: var(--color-dim); font-size: 10px; }
 .alert-score { font-size: 12px; text-align: right; color: #dbe5f6; }
+
+.lab-timeline { margin-top: 6px; }
+.lab-timeline li { display: grid; grid-template-columns: 23px minmax(0,1fr) auto; gap: 7px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--color-line); font-size: 12px; }
+.timeline-icon { display: grid; place-items: center; width: 21px; height: 21px; border-radius: 5px; color: var(--tone-text); background: var(--tone-bg); }
+.lab-timeline time, .lab-timeline small { display: block; color: var(--color-dim); font-size: 10px; }
 
 .health-details {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: #0e1726;

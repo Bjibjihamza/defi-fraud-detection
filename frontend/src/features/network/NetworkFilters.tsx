@@ -10,7 +10,7 @@ export const riskLabels: Record<Risk, string> = {
   NORMAL: 'Normal', ELEVATED: 'Elevated', CRITICAL: 'Critical', PENDING: 'Awaiting score',
 };
 
-function TextFilter({ name, label, placeholder, value, list, commit }: {
+export function TextFilter({ name, label, placeholder, value, list, commit }: {
   name: string; label: string; placeholder: string; value: string; list?: string; commit: (value: string) => void;
 }) {
   const [text, setText] = useState(value);

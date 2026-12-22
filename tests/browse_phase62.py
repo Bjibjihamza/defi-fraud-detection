@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import json
+import math
 import time
 from pathlib import Path
 
@@ -78,7 +79,7 @@ async def launch_operations(context, lab, base, roster):
                 score["severity"].title(), timeout=10000
             )
             await expect(tracker.locator(".lab-score strong")).to_have_text(
-                f"{score['risk_score']:.1f}"
+                f"{math.floor(score['risk_score'] * 10 + 1e-9) / 10:.1f}"
             )
         runs.append(run)
         return run

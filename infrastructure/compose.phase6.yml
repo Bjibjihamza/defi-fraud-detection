@@ -60,6 +60,20 @@ services:
 
   api:
     <<: *monitor
+    volumes:
+      - type: bind
+        source: ./data/deployments
+        target: /workspace/data/deployments
+        read_only: true
+        bind:
+          create_host_path: false
+      # Calibration facts of the frozen model. The model itself is not mounted here.
+      - type: bind
+        source: ./data/ml/phase4-study/frozen/metadata.json
+        target: /workspace/model/metadata.json
+        read_only: true
+        bind:
+          create_host_path: false
     command: [python, -m, uvicorn, backend.api:app, --host, 0.0.0.0, --port, "8000"]
     depends_on:
       phase6-init:

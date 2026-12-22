@@ -1,8 +1,9 @@
-import { Check, Circle, CircleAlert, CircleMinus } from 'lucide-react';
 import { useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { Lifecycle } from '../../components/Lifecycle';
 import { Badge, CopyHash, EmptyState, Panel, SeverityBadge } from '../../components/Monitor';
 import type { Tone } from '../../components/Monitor';
-import { formatAmount, formatCount, formatScore, formatUtc, operationLabels } from '../../lib/format';
+import { exactTime, formatAmount, formatCount, formatScore, formatUtc, operationLabels } from '../../lib/format';
 import type { LabStep, Run, RunSummary } from './api';
 import { runLabel } from './LabForms';
 
@@ -11,19 +12,8 @@ const statuses = {
   PREPARING: ['Preparing', 'muted'], SUBMITTED: ['Submitted', 'chain'], MINED: ['Mined', 'normal'],
   FAILED: ['Failed', 'critical'], INCOMPLETE: ['Incomplete', 'elevated'],
   CONFIRMED: ['Confirmed', 'normal'], PENDING: ['Pending', 'muted'],
-  COMPLETE: ['Complete', 'normal'], NOT_APPLICABLE: ['Not applicable', 'muted'],
+  COMPLETE: ['Complete', 'normal'], NOT_APPLICABLE: ['Not applicable', 'muted'], NOT_RECORDED: ['Not recorded', 'muted'],
 } as const satisfies Record<string, readonly [string, Tone]>;
-
-const stages: { id: keyof LabStep['stages']; label: string }[] = [
-  { id: 'submitted', label: 'Transaction submitted' },
-  { id: 'mined', label: 'Receipt obtained' },
-  { id: 'collected', label: 'Blockchain event collected' },
-  { id: 'correlated', label: 'Session correlated' },
-  { id: 'features', label: 'Features computed' },
-  { id: 'prediction', label: 'ML prediction produced' },
-  { id: 'alert', label: 'Alert generated' },
-  { id: 'proof', label: 'Audit proof confirmed' },
-];
 
 function Status({ value }: { value: keyof typeof statuses }) {
   const [label, tone] = statuses[value];
@@ -51,24 +41,13 @@ export function RecentRuns({ items, selected, setSelected }: {
 }
 
 function Overview({ step, decimals }: { step: LabStep; decimals?: number }) {
+  const location = useLocation();
   const prediction = step.prediction;
   return (
     <div className="lab-focus">
       <div>
         <h3>Transaction lifecycle</h3>
-        <ol className="lab-timeline">
-          {stages.map(({ id, label }) => {
-            const value = step.stages[id];
-            const Icon = value.state === 'COMPLETE' ? Check
-              : value.state === 'NOT_APPLICABLE' ? CircleMinus
-                : value.state === 'FAILED' || value.state === 'INCOMPLETE' ? CircleAlert : Circle;
-            return <li key={id}>
-              <span className={`timeline-icon tone-${statuses[value.state][1]}`}><Icon size={13} aria-hidden="true" /></span>
-              <span>{label}{value.at && <time dateTime={value.at}>{exactTime(value.at)}</time>}</span>
-              <Status value={value.state} />
-            </li>;
-          })}
-        </ol>
+        <Lifecycle values={step.stages} />
       </div>
       <div className="lab-insight">
         <h3>Transaction detail</h3>
@@ -83,6 +62,8 @@ function Overview({ step, decimals }: { step: LabStep; decimals?: number }) {
           <div><dt>Block</dt><dd>{formatCount(step.block_number)}{step.block_timestamp && <time dateTime={step.block_timestamp}>{exactTime(step.block_timestamp)}</time>}</dd></div>
           <div><dt>Canonical event</dt><dd>{step.canonical === true ? `Revision ${step.revision}` : step.canonical === false ? 'Orphaned' : step.state === 'FAILED' ? 'Not applicable' : 'Pending'}</dd></div>
         </dl>
+        {step.event_id && <Link className="button" state={{ from: `${location.pathname}${location.search}` }}
+          to={`/investigation/${encodeURIComponent(step.event_id)}${step.revision === null ? '' : `?revision=${step.revision}`}`}>Investigate transaction</Link>}
         <h3>Risk assessment</h3>
         {prediction ? (
           <>
@@ -102,10 +83,6 @@ function Overview({ step, decimals }: { step: LabStep; decimals?: number }) {
       </div>
     </div>
   );
-}
-
-function exactTime(date: string) {
-  return new Date(date).toISOString().replace('T', ' ').replace('Z', ' UTC');
 }
 
 export function RunTracker({ run, decimals }: { run: Run; decimals?: number }) {

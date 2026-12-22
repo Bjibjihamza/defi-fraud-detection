@@ -12,6 +12,7 @@ export const patterns: Record<string, { test: RegExp; hint: string }> = {
   wallet: { test: /^[A-Za-z0-9-]{1,42}$/, hint: 'Use a wallet label, a full address or its first characters.' },
   tx: { test: /^0x[0-9a-fA-F]{1,64}$/, hint: 'Start with 0x followed by hexadecimal characters.' },
   min: { test: /^(0|[1-9][0-9]{0,77})(\.[0-9]{1,18})?$/, hint: 'Use a plain decimal amount.' },
+  score: { test: /^(100(\.0+)?|[0-9]{1,2}(\.[0-9]{1,4})?)$/, hint: 'Use a score from 0 to 100.' },
   max: { test: /^(0|[1-9][0-9]{0,77})(\.[0-9]{1,18})?$/, hint: 'Use a plain decimal amount.' },
 };
 

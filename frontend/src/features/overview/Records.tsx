@@ -1,10 +1,16 @@
 import { AlertTriangle, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ShieldCheck } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import type { Alert, Page, Proof, Transaction } from '../../api/types';
 import { Badge, CopyHash, DataSection, EmptyState, Panel, SeverityBadge } from '../../components/Monitor';
 import { formatAmount, formatCount, formatScore, formatUtc, operationLabels } from '../../lib/format';
 import type { Resource } from '../../api/client';
 
 const operationIcons = { PAYMENT: ArrowLeftRight, LOAN_ISSUED: ArrowUpRight, LOAN_REPAID: ArrowDownLeft };
+
+function Investigate({ event, revision, section }: { event: string; revision: number; section?: string }) {
+  return <Link className="record-link" state={{ from: '/' }}
+    to={`/investigation/${encodeURIComponent(event)}?revision=${revision}${section ? `&section=${section}` : ''}`}>Investigate</Link>;
+}
 
 export function RecentTransactions({ resource, decimals }: {
   resource: Resource<Page<Transaction>>; decimals?: number;
@@ -36,7 +42,8 @@ export function RecentTransactions({ resource, decimals }: {
                           {decimals !== undefined && <small>DUSD</small>}
                         </span>
                       </td>
-                      <td><SeverityBadge severity={transaction.severity} /></td>
+                      <td><SeverityBadge severity={transaction.severity} />
+                        <Investigate event={transaction.event_id} revision={transaction.revision} /></td>
                     </tr>
                   );
                 })}
@@ -63,6 +70,7 @@ export function RecentAlerts({ resource }: { resource: Resource<Page<Alert>> }) 
                 <div className="alert-description">
                   <strong>{operationLabels[alert.operation]}</strong>
                   <time dateTime={alert.raised_at}>{formatUtc(alert.raised_at)} UTC</time>
+                  <Investigate event={alert.event_id} revision={alert.revision} section="audit" />
                 </div>
                 <SeverityBadge severity={alert.severity} />
                 <div className="alert-score font-mono" title="Experimental risk score out of 100">

@@ -19,7 +19,7 @@ from web3.exceptions import Web3Exception
 
 from audit.proof_generator import digest_hex
 from audit.verifier import verify_evidence_bytes
-from backend import lab_api, network, simulations, store
+from backend import investigation, lab_api, network, simulations, store
 from backend import schemas as api
 from ingestion.runtime import database, kafka_config, settings, topic
 from simulator.local_chain import RPC_URL, connect, identifier, load_deployment
@@ -54,6 +54,7 @@ app.add_middleware(
 
 app.include_router(lab_api.router)
 app.include_router(network.router)
+app.include_router(investigation.router)
 
 
 @app.exception_handler(psycopg.Error)
