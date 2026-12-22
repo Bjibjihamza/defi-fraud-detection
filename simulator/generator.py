@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import time
 from uuid import NAMESPACE_URL, uuid5
 
 from web3.logs import DISCARD
@@ -21,7 +22,21 @@ from simulator.local_chain import (
 from simulator.scenarios import ANOMALOUS, SCENARIOS, build_plan
 
 
-def simulate(args):
+def write_session(stream, tx_hash, session_id, device_id, submitted_at):
+    append_jsonl(
+        stream,
+        {
+            "schema_version": 1,
+            "chain_id": CHAIN_ID,
+            "tx_hash": tx_hash,
+            "session_id": session_id,
+            "device_id": device_id,
+            "submitted_at": submitted_at,
+        },
+    )
+
+
+def simulate(args, *, observe=None, pace_percent=100, delay_ms=0):
     with anvil_lock():
         web3 = connect()
         deployment, contracts = load_deployment(web3, args.deployment_id)
@@ -58,6 +73,8 @@ def simulate(args):
                 "count": args.count,
                 "base_block_timestamp": block_timestamp,
                 "loan_limit_raw": str(loan_limit),
+                "pace_percent": pace_percent,
+                "delay_ms": delay_ms,
             },
         )
         loan_ids = {}
@@ -68,10 +85,22 @@ def simulate(args):
         ):
             for index, action in enumerate(plan, start=1):
                 tx_hash = None
+                loan_id = loan_ids.get(action.loan_ref)
+                if observe is not None:
+                    observe.begin(
+                        index,
+                        action.operation,
+                        action.actor,
+                        action.recipient,
+                        action.amount,
+                        loan_id,
+                    )
 
-                def remember_hash(submitted_hash):
+                def remember_hash(submitted_hash, position=index):
                     nonlocal tx_hash
                     tx_hash = submitted_hash
+                    if observe is not None:
+                        observe.submitted(position, submitted_hash)
 
                 try:
                     if action.operation == "PAYMENT":
@@ -79,11 +108,11 @@ def simulate(args):
                     elif action.operation == "LOAN_ISSUED":
                         call = platform.functions.requestLoan(action.amount)
                     else:
-                        call = platform.functions.repay(
-                            loan_ids[action.loan_ref], action.amount
-                        )
+                        call = platform.functions.repay(loan_id, action.amount)
 
-                    block_timestamp += action.interval
+                    if index > 1 and delay_ms:
+                        time.sleep(delay_ms / 1000)
+                    block_timestamp += max(1, action.interval * pace_percent // 100)
                     result = web3.provider.make_request(
                         "evm_setNextBlockTimestamp", [block_timestamp]
                     )
@@ -91,7 +120,17 @@ def simulate(args):
                         raise RuntimeError(result["error"])
                     submitted_at = utc_timestamp()
                     receipt = transact(
-                        web3, call, action.actor, on_submitted=remember_hash
+                        web3,
+                        call,
+                        action.actor,
+                        on_submitted=remember_hash,
+                        on_receipt=(
+                            lambda result, position=index: observe.receipt(
+                                position, result
+                            )
+                        )
+                        if observe is not None
+                        else None,
                     )
                     if (
                         web3.eth.get_block(receipt.blockNumber).timestamp
@@ -106,16 +145,12 @@ def simulate(args):
                         )
                         loan_ids[action.loan_ref] = log.args.loanId
 
-                    append_jsonl(
+                    write_session(
                         sessions,
-                        {
-                            "schema_version": 1,
-                            "chain_id": CHAIN_ID,
-                            "tx_hash": tx_hash,
-                            "session_id": session_ids[action.actor],
-                            "device_id": device_ids[action.actor],
-                            "submitted_at": submitted_at,
-                        },
+                        tx_hash,
+                        session_ids[action.actor],
+                        device_ids[action.actor],
+                        submitted_at,
                     )
                     append_jsonl(
                         truth,
@@ -128,6 +163,8 @@ def simulate(args):
                         },
                     )
                 except Exception as error:
+                    if observe is not None:
+                        observe.failure(index, error)
                     append_jsonl(
                         failures,
                         {

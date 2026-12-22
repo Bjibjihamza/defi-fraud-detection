@@ -48,15 +48,21 @@ def connect(provider=None):
     return web3
 
 
-def transact(web3, call, sender, *, on_submitted=None):
+class TransactionReverted(RuntimeError):
+    pass
+
+
+def transact(web3, call, sender, *, on_submitted=None, on_receipt=None):
     tx_hash = call.transact({"from": sender})
     if on_submitted is not None:
         on_submitted(Web3.to_hex(tx_hash))
     receipt = web3.eth.wait_for_transaction_receipt(
         tx_hash, timeout=30, poll_latency=0.1
     )
+    if on_receipt is not None:
+        on_receipt(receipt)
     if receipt.status != 1:
-        raise RuntimeError(f"Transaction reverted: {Web3.to_hex(tx_hash)}")
+        raise TransactionReverted(f"Transaction reverted: {Web3.to_hex(tx_hash)}")
     return receipt
 
 

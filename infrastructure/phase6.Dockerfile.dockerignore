@@ -9,6 +9,7 @@
 !database/
 !database/migrations/
 !database/migrations/003_monitoring.sql
+!database/migrations/004_transaction_lab.sql
 !simulator/
 !simulator/*.py
 !simulator/requirements.txt

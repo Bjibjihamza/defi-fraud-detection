@@ -12,15 +12,17 @@ export class ApiError extends Error {
   }
 }
 
-async function get<T extends { schema_version: 1 }>(
+export async function get<T extends { schema_version: 1 }>(
   path: string,
   signal: AbortSignal,
   allowDegradedHealth = false,
+  init: RequestInit = {},
 ): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`/api/${path}`, {
-      headers: { Accept: 'application/json' },
+      ...init,
+      headers: new Headers(init.headers ?? { Accept: 'application/json' }),
       cache: 'no-store',
       signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
     });
@@ -29,10 +31,12 @@ async function get<T extends { schema_version: 1 }>(
   }
 
   const isDegradedHealth = allowDegradedHealth && response.status === 503;
-  if (!response.ok && !isDegradedHealth) {
-    throw new ApiError(`The monitoring API returned HTTP ${response.status}.`);
-  }
   const body: unknown = await response.json().catch(() => null);
+  if (!response.ok && !isDegradedHealth) {
+    const detail = typeof body === 'object' && body !== null && 'detail' in body ? body.detail : null;
+    const message = Array.isArray(detail) ? detail[0]?.msg : detail;
+    throw new ApiError(typeof message === 'string' ? message : `The monitoring API returned HTTP ${response.status}.`);
+  }
   if (
     typeof body !== 'object' ||
     body === null ||

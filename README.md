@@ -491,7 +491,7 @@ Chromium verified all five pages, their navigation, pagination, filters, record 
 
 DeFi Sentinel is the React and TypeScript frontend foundation. Vite builds the app, Tailwind defines the shared styling, and React Router provides direct links to all seven workspaces. Live Overview uses Recharts for hourly activity and D3 for score distribution. Its metrics, transactions, alerts, confirmed proofs, and health come from the existing FastAPI service. It refreshes every ten seconds after each completed poll and retains the last successful results when a source fails.
 
-The DeFi Transaction Lab, Live Transaction Network, Investigation Center, Blockchain Audit, Machine Learning & Data Quality, and Infrastructure Monitoring routes have development states. Their full workflows are reserved for later sub-phases. Streamlit continues to provide the Phase 6 workflows.
+Phase 6.1 introduced Live Overview and six workspace routes. Phase 6.2 implements the DeFi Transaction Lab. The other five workspaces retain their development states. Streamlit continues to provide the Phase 6 workflows.
 
 ### Start Sentinel locally
 
@@ -508,7 +508,7 @@ sentinel=(docker compose -f docker-compose.yml -f infrastructure/compose.phase3.
 "${sentinel[@]}" ps
 ```
 
-Open [DeFi Sentinel](http://127.0.0.1:3000) or [Streamlit](http://127.0.0.1:8501). Nginx serves the React app and proxies five read-only API routes under `/api/` on the same origin. The monitoring network connects Nginx to FastAPI. PostgreSQL, Kafka, and Anvil remain on the private pipeline network, and the frontend image has no pipeline secrets or runtime volumes. Stop Sentinel independently with `"${sentinel[@]}" stop sentinel`.
+Open [DeFi Sentinel](http://127.0.0.1:3000) or [Streamlit](http://127.0.0.1:8501). Nginx serves the React app and proxies monitoring and Lab routes under `/api/` on the same origin. The monitoring network connects Nginx to FastAPI. PostgreSQL, Kafka, and Anvil remain on the private pipeline network, and the frontend image has no pipeline secrets or runtime volumes. Stop Sentinel independently with `"${sentinel[@]}" stop sentinel`.
 
 ### Build and test
 
@@ -523,3 +523,86 @@ python -m tests.browse_phase61
 This checks live data, all routes and direct URLs, chart controls, clipboard interaction, polling, API failure and recovery, loading and empty states, and desktop and mobile layouts. It saves screenshots to the Git-excluded `data/frontend/phase6.1/` directory. The tests do not launch simulations.
 
 The Phase 6.1 acceptance run displayed 64 canonical transactions and predictions, 29 active alerts, and 18 confirmed proofs. Before-and-after checks matched the persisted transaction, prediction, and proof rows and the frozen model checksum. All 12 local services were healthy.
+
+## Phase 6.2 — Interactive DeFi Transaction Lab
+
+Open [DeFi Transaction Lab](http://127.0.0.1:3000/transaction-lab). Wallet Explorer reads DUSD balances, test ETH balances, and current loan debt directly from local Anvil. Wallet history uses canonical transactions already persisted by the stream. Addresses in the deployment manifest are separated into signing wallets, receive-only wallets, and deployed contracts.
+
+Manual payments, loan issuance, and partial or full repayment use the deployed DeFiPlatform contract. The API queues validated jobs in PostgreSQL. The existing runner executes them asynchronously through the configured unlocked test accounts on chain 31337. It checks the selected wallet, balance, allowance, loan ownership, remaining debt, and pool limit or liquidity as applicable. A shared queue and Anvil lock serialize writes with the existing simulation dashboard and coordinate submission with the audit worker. Test accounts and RPC stay server-side.
+
+### Start or upgrade the local stack
+
+With the Phase 6 services and the live deployment running, use the `sentinel` Compose array above from the repository root.
+
+```bash
+"${sentinel[@]}" build api sentinel
+"${sentinel[@]}" run --rm --no-deps phase6-init
+"${sentinel[@]}" up -d --no-deps --wait api simulation-runner sentinel
+"${sentinel[@]}" ps
+```
+
+The initializer applies the additive `004_transaction_lab.sql` migration. These commands preserve the existing PostgreSQL, Kafka, and Anvil volumes. Streamlit remains available at [http://127.0.0.1:8501](http://127.0.0.1:8501).
+
+### Lab API
+
+Use the API directly at [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) or through the Sentinel same-origin `/api` prefix. Responses use `schema_version: 1`. Token raw units, ETH wei, and loan IDs are strings. Display amounts use the token's live decimals.
+
+| Method and route | Request and result |
+|---|---|
+| `GET /lab/wallets` | Configured wallets, exact live balances and allowances, deployment contracts, block height, token decimals, lending pool balance and loan limit. |
+| `GET /lab/wallets/{address}` | Current active loan principal and outstanding debt, plus paginated canonical transaction history. History uses `limit` (1–30) and `offset`. |
+| `POST /lab/runs` | Accepts a manual operation or campaign. Requires an `Idempotency-Key` UUID header. Returns HTTP 202 and the run location. |
+| `GET /lab/runs` | Recent Lab jobs with `limit` (1–30) and `offset`. |
+| `GET /lab/runs/{run_id}` | Job status and counts, per-step results, actual stage timestamps, transaction and block references, prediction thresholds, alert ID and proof details. |
+
+A manual request uses `kind: "manual"`, `operation: "PAYMENT"`, `"LOAN_ISSUED"`, or `"LOAN_REPAID"`, a configured `actor`, and a decimal-string `amount` such as `"2.625"`. Provide `recipient` for payments and `loan_id` for repayments.
+
+A campaign uses `kind: "campaign"`, `scenarios` (distinct codes S1–S6), `count` (1–8 per scenario), `seed` (0–2,147,483,647), `pace_percent` (50–200) and `delay_ms` (0–500). Maximum campaign size is 32 transactions. S3 and S6 require a count of at least two, S4 requires three, and each S5 loan cycle uses three transactions. The interval percentage scales the simulated on-chain spacing. Wall delay controls the time between submissions. Reusing a seed can reuse the S4 recipient addresses. Observed scores vary with chain history and the frozen model.
+
+An identical retry returns the existing run. A conflicting key or concurrent job returns 409. The Lab accepts at most one new job every two seconds and returns 429 when rate limited. The browser must use a configured localhost origin for writes. Invalid request fields return 422. A worker-side precondition failure is shown as a failed execution, with no transaction hash when submission never occurred. The existing runner stops a campaign at its first failure and reports unattempted steps as skipped. Interrupted writes are not replayed automatically.
+
+The tracker shows actual RPC receipt observations, collector outbox timestamps, session availability, enrichment and scoring records, and audit receipt confirmation. The block timestamp can differ from wall-clock time because the simulator controls block spacing. Late session records are retained, while the enrichment decision already persisted for that event remains fixed. Scenario labels stay in their separate evaluation files and are absent from the session, event and feature streams.
+
+### Acceptance commands
+
+The API integration command submits real transactions on the local test deployment. The separate revert test provisions a disposable chain. It uses the previously built simulator image and Foundry artifacts.
+
+```bash
+mkdir -p data/frontend/phase6.2
+python3 -m tests.verify_phase62 --output data/frontend/phase6.2/api-acceptance.json
+"${sentinel[@]}" cp data/frontend/phase6.2/api-acceptance.json api:/tmp/lab-acceptance.json
+"${sentinel[@]}" exec -T api sh -c 'cat > /tmp/verify_phase62_stream.py && PYTHONPATH=/workspace python /tmp/verify_phase62_stream.py /tmp/lab-acceptance.json' \
+  < tests/verify_phase62_stream.py
+bash tests/exercise_phase62_revert.sh
+python -m tests.browse_phase62 --launch
+```
+
+`verify_phase62` also checks rejected input, wallet and loan preconditions, idempotent retries, and each new proof: evidence file hash, API verification, and a mismatch for a modified in-memory copy. The stream check decodes every `ProofAnchored` receipt and compares it with PostgreSQL and the registry entry.
+
+The browser test uses the Playwright installation documented above. With `--launch` it drives a double-clicked payment, a rejected payment, a loan, partial and full repayments, and an S3/S6 campaign through the page controls, then writes `browser-acceptance.json`. Reconcile that file with the same stream command. Without `--launch` it inspects the latest S3/S6 campaign and saves screenshots without adding transactions. Run the suites one at a time because the Lab accepts a single active job, and run the revert test without other heavy jobs so that its disposable database starts in time.
+
+### Observed acceptance (22 December 2026)
+
+The final pass ran against the deployed build. Live totals across all acceptance runs:
+
+| | Before | After |
+|---|---:|---:|
+| Transactions and predictions | 79 | 122 |
+| Alerts | 36 | 62 |
+| Confirmed proofs | 23 | 42 |
+
+- The 43 new transactions came from one API run (13) and three browser runs (10 each). The first browser run submitted all operations and then stopped on an incorrect test assertion. The third repeated the flow after the mobile fix below.
+- All 43 have correlated sessions. The API run and the last two browser runs also matched across receipts, the three Kafka topics and PostgreSQL.
+- All 42 stored proofs matched their anchoring receipt, registry entry and evidence hash. The 19 new proofs verified through the API, and a modified copy of each returned `MISMATCH`.
+- Nine submissions failed preconditions and never reached the chain. The disposable-chain test recorded a mined contract revert as `FAILED`.
+- The page overflowed to 570 pixels on a 390-pixel viewport. Hidden status labels escaped the scrolling tables. This is fixed, and the test now compares against the fixed viewport width.
+
+| Mean time from recorded submission | API run | Final browser run |
+|---|---:|---:|
+| Receipt observed | 22.08 ms (13) | 22.00 ms (10) |
+| Prediction persisted | 723.59 ms (13) | 472.40 ms (10) |
+| Proof confirmed, critical events | 1,083.54 ms (5) | 1,091.64 ms (4) |
+
+These are worker observations on a shared development machine with local Anvil confirmation settings. Earlier development runs on 21 December raised the totals from 64 to 79. The first smoke payment of that day has missing session context because it lacked the producer's deployment marker, and its late session was retained.
+
+**Repayment limitation:** all 32 live repayments are flagged, 25 as critical and 7 as elevated, including ordinary partial and full repayments. The training data contains no anomalous repayments and its repayment intervals differ from the live chain. These alerts reflect distribution shift and are not evidence of fraud. Their proofs show that the recorded score was not altered, not that the score is correct. The model and thresholds remain frozen.

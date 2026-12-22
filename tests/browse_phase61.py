@@ -108,9 +108,14 @@ async def exercise(url, screenshot_dir):
             await expect(
                 page.get_by_role("heading", name=title, exact=True)
             ).to_be_visible()
-            await expect(
-                page.get_by_role("heading", name="In development")
-            ).to_be_visible()
+            if path == "/transaction-lab":
+                await expect(
+                    page.get_by_role("heading", name="Wallet Explorer")
+                ).to_be_visible()
+            else:
+                await expect(
+                    page.get_by_role("heading", name="In development")
+                ).to_be_visible()
             response = await page.goto(f"{url}{path}")
             assert response and response.ok, path
             await expect(

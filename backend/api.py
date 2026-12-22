@@ -19,8 +19,8 @@ from web3.exceptions import Web3Exception
 
 from audit.proof_generator import digest_hex
 from audit.verifier import verify_evidence_bytes
+from backend import lab_api, simulations, store
 from backend import schemas as api
-from backend import simulations, store
 from ingestion.runtime import database, kafka_config, settings, topic
 from simulator.local_chain import RPC_URL, connect, identifier, load_deployment
 
@@ -50,6 +50,9 @@ app = FastAPI(
 app.add_middleware(
     TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "api"]
 )
+
+
+app.include_router(lab_api.router)
 
 
 @app.exception_handler(psycopg.Error)
@@ -455,7 +458,7 @@ def simulation_list(limit: Limit = 10, offset: Offset = 0):
     with store.snapshot() as db:
         result = store.page(
             db,
-            "SELECT run_id,created_at FROM simulation_runs",
+            "SELECT run_id,created_at FROM simulation_runs WHERE lab_request IS NULL",
             [],
             [],
             "created_at DESC,run_id DESC",
