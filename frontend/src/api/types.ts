@@ -61,6 +61,8 @@ export interface Transaction {
 
 export interface Alert {
   alert_id: string;
+  event_id: string;
+  revision: number;
   severity: Exclude<Severity, 'NORMAL'>;
   raised_at: string;
   risk_score: number;

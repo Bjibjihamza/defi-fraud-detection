@@ -50,11 +50,10 @@ export function LiveNetwork() {
   const selected = params.get('focus') ?? '';
 
   const change = useCallback((update: (next: URLSearchParams) => void) => {
-    setParams((previous) => {
-      const next = new URLSearchParams(previous);
-      update(next);
-      return next;
-    }, { replace: true });
+    // The router's updater sees the last rendered URL, so quick changes would undo each other.
+    const next = new URLSearchParams(window.location.search);
+    update(next);
+    setParams(next, { replace: true });
   }, [setParams]);
   const select = useCallback((id: string) => change((next) => { if (id) next.set('focus', id); else next.delete('focus'); }), [change]);
 

@@ -21,8 +21,10 @@ export function formatCount(value: number | null | undefined) {
   return value === null || value === undefined ? '—' : integer.format(value);
 }
 
+/** Rounds down, so 98.97 never reads as 99.0 beside an elevated badge. */
 export function formatScore(value: number) {
-  return decimals.format(value);
+  const tenths = Math.round(value * 10);
+  return decimals.format((tenths / 10 > value ? tenths - 1 : tenths) / 10);
 }
 
 export function formatUtc(value: string | null) {
@@ -43,4 +45,13 @@ export function formatAmount(raw: string, scale: number) {
 
 export function shortHex(value: string) {
   return value.length > 16 ? `${value.slice(0, 8)}…${value.slice(-5)}` : value;
+}
+
+export function exactTime(date: string) {
+  return new Date(date).toISOString().replace('T', ' ').replace(/(\.000)?Z$/, ' UTC');
+}
+
+export function formatDuration(milliseconds: number) {
+  if (milliseconds < 1) return 'under 1 ms';
+  return milliseconds < 1000 ? `${Math.round(milliseconds)} ms` : `${(milliseconds / 1000).toFixed(2)} s`;
 }

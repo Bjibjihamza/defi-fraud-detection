@@ -680,3 +680,58 @@ These safeguards cover the project's tests. They do not restrict the services or
 - Individual mode is dense when two wallets share dozens of events. Aggregated mode is clearer.
 - Loans and repayments keep the known distribution shift: all 33 live repayments are flagged. Severity describes a model score, not a wallet.
 - Live balances cover configured wallets and the lending pool only.
+
+## Phase 6.4 — Investigation Center
+
+`/investigation` searches every recorded event and explains how one event was scored. It is read-only: it submits no transaction and stores no analyst decision.
+
+| URL | View |
+|---|---|
+| `/investigation` | All transactions, with filters, sorting and pages held in the URL |
+| `/investigation?view=alerts` | Elevated and critical alerts |
+| `/investigation/<event_id>?revision=<n>&section=<name>` | One event revision. Sections: overview, `features`, `history`, `audit`, `technical` |
+| `/investigation/alerts/<alert_id>` | Redirects to the event revision that raised the alert |
+
+An event is identified by `chain_id:tx_hash:log_index` and its revision, because one transaction can emit several events. Live Overview, the graph panels and completed Lab operations link here, and the back link returns to the originating page with its filters. An event links back to the graph with its transaction or wallet selected.
+
+### API
+
+- `GET /investigation/events` returns up to 100 rows per page. Sort by `time`, `amount`, `score`, `operation` or `detected`. It accepts the `/network` filters (without `window_seconds`) plus `alerts_only`, `min_score`, `max_score`, repeated `audit_status`, `alert_id` and `scope` (`canonical`, `historical`, `all`). Unscored events sort last and never match a score range.
+- `GET /investigation/events/{event_id}?revision=` returns identity, prediction, stored inputs, lifecycle, alert, proof and earlier wallet history, using a fixed number of queries.
+- `GET /investigation/events/{event_id}/execution?revision=` reads the receipt, decoded events and registry entry from Anvil. It is separate so that a chain outage does not hide database records.
+
+The existing `/transactions` and `/alerts` routes are unchanged. They lack score, proof and run filters and sorting.
+
+### What the page shows
+
+- **Score.** The percentage of normal synthetic validation events of the same operation that had a lower raw model output. It is not a probability of fraud. The interface rounds scores down to one decimal, so 98.97 reads 98.9 and never contradicts its elevated severity. The validation counts come from the frozen model's `metadata.json`, mounted read-only, and are shown only when its version equals the version that scored the event.
+- **Model inputs.** The 11 values stored with the prediction, unchanged. Zero, “No”, unavailable and unrecorded are shown differently. For unavailable numeric inputs, the frozen preprocessing uses the training median and a missing-value indicator. Per-event feature contributions are not available and are left to Phase 6.6.
+- **Wallet history.** Only canonical events strictly before the selected position, as in the feature computation. Loans are rebuilt from earlier loan events. The page links separately to the current wallet state. A historical revision shows no history, because the chain before it may have changed.
+- **Lifecycle.** Only recorded wall-clock times. Submission and receipt times exist only for Lab operations; other events show “Not recorded”. Block time is excluded because the simulator controls it.
+- **Proof.** A confirmed proof shows that the evidence was not changed after anchoring. It does not show that the prediction is correct. File verification stays in Streamlit until Phase 6.5.
+
+### Verify
+
+```bash
+tests/verify_live.sh api verify_phase64   # every event, input, receipt and filter, read-only
+tests/exercise_phase63_db.sh              # also runs test_phase64 on the disposable copy
+python -m tests.browse_phase64            # read-only; needs Playwright; --only runs one part
+```
+
+The browser suite is sensitive to load. Run it when the machine is otherwise idle.
+
+### Observed acceptance (22 December 2026)
+
+- **Reconciliation.** All 125 events, 125 predictions (61 normal, 21 elevated, 43 critical), 64 alerts and 43 confirmed proofs match single-table reads. So do all 1,375 stored input values, every recorded lifecycle time and all 125 receipts. Ten sort orders, 15 filter combinations and two page sizes match an independent scan.
+- **Point-in-time history.** For every event, `amount`, `avg_amount`, `new_recipient`, `active_loans` and `history_missing` were recomputed from the earlier events alone and equal the stored inputs.
+- **Rare states.** One live payment was scored without its session, which arrived 94 seconds later; its page says so. Pending predictions, failed proofs, replaced and removed events, and missing receipts were tested on the disposable database or in the browser with changed responses.
+- **Latency**, median (maximum) of 15 sequential requests inside the API container: list 37 ms (108 ms), alerts by score 39 ms (55 ms), detail 39 ms (67 ms), execution 64 ms (101 ms). In headless Chromium the first table appeared after 1.0 seconds and an investigation after 0.9 seconds.
+- **Defects found and fixed.** Opening a historical revision returned an error. Two filter changes made in quick succession could restore a filter that had just been cleared; the graph page had the same fault. Clearing filters left invalid text in its box.
+
+### Limitations
+
+- All 33 live repayments are flagged, 26 critical and 7 elevated. The synthetic data has no anomalous repayments and live repayment timing differs, so these alerts reflect distribution shift. The page says this on every repayment.
+- Of the 43 critical alerts, 17 are loan originations and 26 are repayments. No live payment has been scored critical.
+- Command-line campaigns keep no run record, so their events cannot be found with the run filter.
+- The list query evaluates the full joined history before paging. It was not measured beyond 125 events.
+- No analyst decisions, per-event feature contributions or in-page evidence verification.

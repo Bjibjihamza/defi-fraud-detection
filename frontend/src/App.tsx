@@ -17,7 +17,11 @@ const LiveNetwork = lazy(async () => ({
   default: (await import('./features/network/LiveNetwork')).LiveNetwork,
 }));
 
-const implemented = ['/', '/transaction-lab', '/transaction-network'];
+const Investigation = lazy(async () => ({
+  default: (await import('./features/investigation/InvestigationCenter')).InvestigationCenter,
+}));
+
+const implemented = ['/', '/transaction-lab', '/transaction-network', '/investigation'];
 
 export function App() {
   return (
@@ -36,6 +40,11 @@ export function App() {
         <Route path="/transaction-network" element={
           <Suspense fallback={<LoadingState label="Loading Live Transaction Network" />}>
             <LiveNetwork />
+          </Suspense>
+        } />
+        <Route path="/investigation/*" element={
+          <Suspense fallback={<LoadingState label="Loading Investigation Center" />}>
+            <Investigation />
           </Suspense>
         } />
         {destinations.filter(({ path }) => !implemented.includes(path)).map((destination) => (

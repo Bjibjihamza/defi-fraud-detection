@@ -1,9 +1,9 @@
 import { X } from 'lucide-react';
 import { useMemo } from 'react';
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Badge, CopyHash, SeverityBadge } from '../../components/Monitor';
-import { formatAmount, formatCount, formatScore, operationLabels } from '../../lib/format';
+import { exactTime, formatAmount, formatCount, formatScore, operationLabels } from '../../lib/format';
 import { labApi } from '../lab/api';
 import { useLabResource } from '../lab/useLab';
 import { readNetwork } from './api';
@@ -12,7 +12,6 @@ import { countRisks, nameOf, riskOf, walletView } from './model';
 import type { Relation, Risk } from './model';
 import { riskLabels } from './NetworkFilters';
 
-const exactTime = (value: string) => new Date(value).toISOString().replace('T', ' ').replace(/(\.000)?Z$/, ' UTC');
 const roles = { actor: 'Configured test wallet', recipient: 'Configured receive-only wallet', lending_protocol: 'Lending protocol contract' };
 
 interface PanelProps { snapshot: Snapshot; select: (id: string) => void }
@@ -63,6 +62,7 @@ export function EventList({ events, snapshot, select, selected, limit = 6 }: Pan
 }
 
 export function WalletPanel({ address, snapshot, select }: PanelProps & { address: string }) {
+  const location = useLocation();
   const entity = snapshot.entities.find((item) => item.address === address);
   const configured = entity?.role === 'actor' || entity?.role === 'recipient';
   const readBalance = useMemo(() => configured || entity?.type === 'contract' ? labApi.wallets : null, [configured, entity?.type]);
@@ -120,12 +120,15 @@ export function WalletPanel({ address, snapshot, select }: PanelProps & { addres
 
       {view.events.length > 0 && <><h3>Recent matching operations</h3>
         <EventList events={view.events} snapshot={snapshot} select={select} /></>}
+      <Link className="button" state={{ from: `${location.pathname}${location.search}` }}
+        to={`/investigation?wallet=${address}`}>Investigate this wallet’s transactions</Link>
       {configured && <Link className="button" to={`/transaction-lab?wallet=${address}`}>Open in Transaction Lab</Link>}
     </>
   );
 }
 
 export function EventPanel({ event, snapshot, select, notice }: PanelProps & { event: NetworkEvent; notice?: string }) {
+  const location = useLocation();
   const address = (value: string) => (
     <span className="net-party"><button type="button" onClick={() => select(value)}>{nameOf(value, snapshot.entities)}</button>
       <CopyHash value={value} label="party address" /></span>
@@ -164,9 +167,8 @@ export function EventPanel({ event, snapshot, select, notice }: PanelProps & { e
         {event.anchor_tx_hash && <Row label="Anchor"><CopyHash value={event.anchor_tx_hash} label="anchor transaction hash" />
           {event.anchor_block !== null && <small> block {event.anchor_block}</small>}</Row>}
       </dl>
-      <p className="net-note">Planned modules, still in development:{' '}
-        <Link to={`/investigation?event=${encodeURIComponent(event.event_id)}`}>Investigation Center</Link>
-        {event.alert_id && <>, <Link to={`/blockchain-audit?alert=${event.alert_id}`}>Blockchain Audit</Link></>}</p>
+      <Link className="button" state={{ from: `${location.pathname}${location.search}` }}
+        to={`/investigation/${encodeURIComponent(event.event_id)}?revision=${event.revision}`}>Investigate transaction</Link>
     </>
   );
 }

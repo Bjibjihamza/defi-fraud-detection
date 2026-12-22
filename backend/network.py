@@ -192,6 +192,55 @@ def raw_units(amount, decimals):
         return Decimal(amount).scaleb(decimals)
 
 
+def check_ranges(start, end, min_amount, max_amount):
+    if not valid_period(start, end):
+        raise HTTPException(422, "start must be earlier than end")
+    if (
+        min_amount is not None
+        and max_amount is not None
+        and Decimal(min_amount) > Decimal(max_amount)
+    ):
+        raise HTTPException(422, "Minimum amount exceeds the maximum amount")
+
+
+def names(config, known):
+    return {address: label for address, (label, _) in (known or {}).items()} | {
+        config["contract_address"]: PLATFORM
+    }
+
+
+def event_clauses(config, known, **filters):
+    """Bound conditions shared by the graph and the Investigation Center."""
+    wallet = filters["wallet"]
+    prefix = named = None
+    if wallet and wallet.lower().startswith("0x"):
+        prefix = wallet.lower()
+    elif wallet:
+        named = [
+            address
+            for address, name in names(config, known).items()
+            if wallet.lower() in name.lower()
+        ]
+    decimals = config["token_decimals"]
+    clauses, params = [], []
+    for clause, value in (
+        ("block_timestamp >= %s", filters["start"]),
+        ("block_timestamp < %s", filters["end"]),
+        ("operation = ANY(%s)", filters["operation"]),
+        ("coalesce(severity,'PENDING') = ANY(%s)", filters["severity"]),
+        ("(starts_with(source,%s) OR starts_with(target,%s))", prefix),
+        ("(source = ANY(%s) OR target = ANY(%s))", named),
+        ("amount_raw >= %s", raw_units(filters["min_amount"], decimals)),
+        ("amount_raw <= %s", raw_units(filters["max_amount"], decimals)),
+        ("starts_with(tx_hash,%s)", filters["tx_hash"]),
+        ("run_id = %s", filters["run_id"]),
+    ):
+        if value is not None:
+            clauses.append(clause)
+            params.extend([value] * clause.count("%s"))
+    return clauses, params
+
+
 @router.get("/network", response_model=NetworkSnapshot)
 def network(
     limit: Annotated[int, Query(ge=1, le=MAX_EVENTS)] = 500,
@@ -218,16 +267,9 @@ def network(
     run_id: UUID | None = None,
 ):
     """Newest canonical events matching every filter, with the wallets they connect."""
-    if not valid_period(start, end):
-        raise HTTPException(422, "start must be earlier than end")
     if window_seconds is not None and (start or end):
         raise HTTPException(422, "Use either window_seconds or start and end")
-    if (
-        min_amount is not None
-        and max_amount is not None
-        and Decimal(min_amount) > Decimal(max_amount)
-    ):
-        raise HTTPException(422, "Minimum amount exceeds the maximum amount")
+    check_ranges(start, end, min_amount, max_amount)
 
     with store.snapshot() as db:
         config = store.network(db)
@@ -248,30 +290,19 @@ def network(
             scope,
         ).fetchone()
         known = labels()
-        names = {address: label for address, (label, _) in (known or {}).items()} | {
-            config["contract_address"]: PLATFORM
-        }
-        clauses, params = [], []
-        prefix = named = None
-        if wallet and wallet.lower().startswith("0x"):
-            prefix = wallet.lower()
-        elif wallet:
-            named = [a for a, name in names.items() if wallet.lower() in name.lower()]
-        for clause, value in (
-            ("block_timestamp >= %s", state["window_start"] or start),
-            ("block_timestamp < %s", end),
-            ("operation = ANY(%s)", operation),
-            ("coalesce(severity,'PENDING') = ANY(%s)", severity),
-            ("(starts_with(source,%s) OR starts_with(target,%s))", prefix),
-            ("(source = ANY(%s) OR target = ANY(%s))", named),
-            ("amount_raw >= %s", raw_units(min_amount, config["token_decimals"])),
-            ("amount_raw <= %s", raw_units(max_amount, config["token_decimals"])),
-            ("starts_with(tx_hash,%s)", tx_hash),
-            ("run_id = %s", run_id),
-        ):
-            if value is not None:
-                clauses.append(clause)
-                params.extend([value] * clause.count("%s"))
+        clauses, params = event_clauses(
+            config,
+            known,
+            start=state["window_start"] or start,
+            end=end,
+            operation=operation,
+            severity=severity,
+            wallet=wallet,
+            min_amount=min_amount,
+            max_amount=max_amount,
+            tx_hash=tx_hash,
+            run_id=run_id,
+        )
         rows = db.execute(
             f"""
             SELECT *, count(*) OVER () AS matched FROM ({EVENTS}) e

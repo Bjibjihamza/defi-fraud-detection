@@ -8,6 +8,7 @@ import argparse
 import asyncio
 import copy
 import json
+import math
 import re
 import time
 from collections import Counter
@@ -177,7 +178,7 @@ async def desktop(page, base, folder):
     for value in (
         event["amount_raw"],
         event["model_version"],
-        f"{event['risk_score']:.1f}",
+        f"{math.floor(event['risk_score'] * 10 + 1e-9) / 10:.1f}",
         f"{event['block_number']}",
         "confirmed",
     ):
