@@ -7,9 +7,10 @@ from pathlib import Path
 
 from confluent_kafka import Consumer, TopicPartition
 
-from ingestion.runtime import database, kafka_config, topic
+from ingestion.runtime import kafka_config, topic
 from ingestion.schemas import TOPICS, ENRICHED
 from simulator.local_chain import identifier
+from tests.database_access import read_only_database
 
 
 def kafka_records(name):
@@ -49,7 +50,7 @@ def verify(campaign_id):
         )
     }
     assert sessions
-    with database() as db:
+    with read_only_database() as db:
         measured = db.execute(
             """
             SELECT t.event_id,t.tx_hash,t.log_index,t.block_number,t.block_hash,t.actor,t.operation,

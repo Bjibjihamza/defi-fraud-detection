@@ -7,8 +7,9 @@ from web3 import Web3
 
 from audit.proof_generator import digest_hex, evidence_document, json_bytes
 from audit.verifier import compare_files, verify_evidence
-from ingestion.runtime import database, settings
+from ingestion.runtime import settings
 from simulator.local_chain import connect, identifier, load_deployment
+from tests.database_access import read_only_database
 
 
 def verify():
@@ -17,7 +18,7 @@ def verify():
     registry = contracts["AuditRegistry"]
     first_block = manifest["contracts"]["AuditRegistry"]["block_number"]
     root = Path("data/evidence")
-    with database() as db:
+    with read_only_database() as db:
         counts = {
             row["severity"]: row["count"]
             for row in db.execute(

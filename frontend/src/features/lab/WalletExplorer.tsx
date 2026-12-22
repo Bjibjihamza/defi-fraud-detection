@@ -6,8 +6,8 @@ import { labApi } from './api';
 import type { Wallets } from './api';
 import { useLabResource } from './useLab';
 
-export function WalletExplorer({ data }: { data: Wallets }) {
-  const [selected, setSelected] = useState('');
+export function WalletExplorer({ data, suggested }: { data: Wallets; suggested: string }) {
+  const [selected, setSelected] = useState(suggested);
   const [offset, setOffset] = useState(0);
   const current = data.wallets.find(({ address }) => address === selected) ?? data.wallets[0];
   const read = useMemo(() => current ? (signal: AbortSignal) => labApi.wallet(current.address, offset, signal) : null,

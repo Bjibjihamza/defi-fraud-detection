@@ -7,7 +7,7 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     proxy: {
-      '^/api/(?:(?:health|metrics|transactions|alerts|proofs)|lab/(?:wallets(?:/0x[0-9a-fA-F]{40})?|runs(?:/[0-9a-fA-F-]{36})?))(?:\\?|$)': {
+      '^/api/(?:(?:health|metrics|network|transactions|alerts|proofs)|lab/(?:wallets(?:/0x[0-9a-fA-F]{40})?|runs(?:/[0-9a-fA-F-]{36})?))(?:\\?|$)': {
         target: 'http://127.0.0.1:8000',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
@@ -15,6 +15,8 @@ export default defineConfig({
     },
   },
   build: {
+    // The production CSP allows same-origin files only, so nothing may become a data: URL.
+    assetsInlineLimit: 0,
     rollupOptions: {
       output: {
         manualChunks: {

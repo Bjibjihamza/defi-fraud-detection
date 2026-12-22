@@ -22,6 +22,9 @@ export function TransactionLab() {
   [selected]);
   const run = useLabResource(read, 1200);
 
+  // Links from the network page may suggest a wallet. The forms accept configured wallets only.
+  const suggested = params.get('wallet')?.toLowerCase() ?? '';
+
   function open(id: string) {
     setParams({ run: id }, { replace: true });
   }
@@ -41,8 +44,8 @@ export function TransactionLab() {
       {error && <p className="lab-error" role="alert">{error}</p>}
       <DataSection resource={walletData} label="test wallets">
         {(data) => <div className="lab-grid">
-          <WalletExplorer data={data} />
-          <ManualForm wallets={data} blocked={blocked || Boolean(walletData.error)} submit={submit} />
+          <WalletExplorer data={data} suggested={suggested} />
+          <ManualForm wallets={data} suggested={suggested} blocked={blocked || Boolean(walletData.error)} submit={submit} />
         </div>}
       </DataSection>
       <div className="lab-grid lab-campaign-grid">

@@ -6,12 +6,13 @@ from uuid import uuid4
 from psycopg import sql
 
 from backend import simulations, store
-from ingestion.runtime import database, schema
+from ingestion.runtime import schema
+from tests.database_access import disposable_database
 
 
 class MonitoringStoreTest(TestCase):
     def test_replacement_exposes_canonical_and_historical_versions(self):
-        with database() as db, db.transaction():
+        with disposable_database() as db, db.transaction():
             # A temporary table shadows canonical transactions on this connection.
             # The live tables, blockchain, Kafka topics and evidence remain untouched.
             event = db.execute("""
@@ -31,7 +32,7 @@ class MonitoringStoreTest(TestCase):
                 (event["event_id"],),
             )
             db.execute(
-                "UPDATE transactions SET revision=revision+1,block_hash=%s",
+                "UPDATE pg_temp.transactions SET revision=revision+1,block_hash=%s",
                 ("0x" + "11" * 32,),
             )
             current = store.transaction(db, event["event_id"])
@@ -57,7 +58,7 @@ class MonitoringStoreTest(TestCase):
             self.assertFalse(old[0]["canonical"])
 
     def test_active_simulation_exclusion_and_pending_job(self):
-        with database() as db, db.transaction():
+        with disposable_database() as db, db.transaction():
             # Recreate the actual table/index definitions in a private temporary schema.
             for table in (
                 "simulation_runs",
@@ -75,7 +76,7 @@ class MonitoringStoreTest(TestCase):
                 )
             with self.assertRaises(simulations.RunnerUnavailable):
                 simulations.launch(db, "S5")
-            db.execute("INSERT INTO simulation_runner VALUES (true,clock_timestamp())")
+            db.execute("INSERT INTO pg_temp.simulation_runner VALUES (true,clock_timestamp())")
             first = simulations.launch(db, "S5")
             self.assertEqual(first["status"], "QUEUED")
             self.assertEqual(first["planned_transactions"], 9)
@@ -83,7 +84,7 @@ class MonitoringStoreTest(TestCase):
                 simulations.launch(db, "S1")
             self.assertIsNone(store.simulation(db, uuid4()))
             db.execute(
-                "UPDATE simulation_runs SET status='FAILED' WHERE run_id=%s",
+                "UPDATE pg_temp.simulation_runs SET status='FAILED' WHERE run_id=%s",
                 (first["run_id"],),
             )
             second = simulations.launch(db, "S1")

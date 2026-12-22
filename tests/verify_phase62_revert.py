@@ -7,14 +7,14 @@ from uuid import uuid4
 from backend.lab_chain import lab_chain
 from backend.lab_execution import Observer, execute_manual
 from backend.lab_schemas import Manual
-from ingestion.runtime import database
 from simulator.local_chain import DATA_DIR, TransactionReverted
+from tests.database_access import disposable_database
 
 
 def check():
     _, manifest, _ = lab_chain()
     actor = manifest["actors"][0]
-    with database() as db:
+    with disposable_database() as db:
         db.execute("CREATE SCHEMA defi_lab_isolated")
         db.execute("SET search_path TO defi_lab_isolated")
         for migration in sorted(Path("database/migrations").glob("*.sql")):

@@ -13,6 +13,12 @@ const TransactionLab = lazy(async () => ({
   default: (await import('./features/lab/TransactionLab')).TransactionLab,
 }));
 
+const LiveNetwork = lazy(async () => ({
+  default: (await import('./features/network/LiveNetwork')).LiveNetwork,
+}));
+
+const implemented = ['/', '/transaction-lab', '/transaction-network'];
+
 export function App() {
   return (
     <Routes>
@@ -27,7 +33,12 @@ export function App() {
             <TransactionLab />
           </Suspense>
         } />
-        {destinations.filter(({ path }) => path !== '/' && path !== '/transaction-lab').map((destination) => (
+        <Route path="/transaction-network" element={
+          <Suspense fallback={<LoadingState label="Loading Live Transaction Network" />}>
+            <LiveNetwork />
+          </Suspense>
+        } />
+        {destinations.filter(({ path }) => !implemented.includes(path)).map((destination) => (
           <Route key={destination.path} path={destination.path}
             element={<DevelopmentPage destination={destination} />} />
         ))}
