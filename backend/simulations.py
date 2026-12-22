@@ -14,7 +14,7 @@ from ingestion.schemas import Session
 from simulator.local_chain import DATA_DIR, identifier
 
 LOG = logging.getLogger(__name__)
-MIGRATION = Path("database/migrations/003_monitoring.sql")
+MIGRATIONS = tuple(Path("database/migrations").glob("00[34]_*.sql"))
 COUNT = 3
 TIMEOUT = 180
 RUNNER_STATUS = """
@@ -36,11 +36,14 @@ def initialize():
         db.execute(
             "SELECT pg_advisory_xact_lock(hashtext(%s))", (f"{schema()}:migration",)
         )
-        if not db.execute(
-            "SELECT 1 FROM schema_migrations WHERE version=%s", (MIGRATION.name,)
-        ).fetchone():
-            db.execute(MIGRATION.read_text(), prepare=False)
-            db.execute("INSERT INTO schema_migrations VALUES (%s)", (MIGRATION.name,))
+        for migration in sorted(MIGRATIONS):
+            if not db.execute(
+                "SELECT 1 FROM schema_migrations WHERE version=%s", (migration.name,)
+            ).fetchone():
+                db.execute(migration.read_text(), prepare=False)
+                db.execute(
+                    "INSERT INTO schema_migrations VALUES (%s)", (migration.name,)
+                )
 
 
 def heartbeat(db):
@@ -110,6 +113,11 @@ def finish(db, run, error):
 
 
 def execute(db, deployment, run):
+    if run["lab_request"] is not None:
+        from backend.lab_execution import supervise
+
+        finish(db, run, supervise(db, run, heartbeat, deployment))
+        return
     command = [
         sys.executable,
         "-m",
@@ -180,6 +188,16 @@ def worker():
             "SELECT * FROM simulation_runs WHERE status='RUNNING'"
         ).fetchall()
         for run in interrupted:
+            if run["lab_request"] is not None:
+                from backend.lab_execution import interrupt
+
+                interrupt(db, run["run_id"])
+                finish(
+                    db,
+                    run,
+                    "Runner interrupted; the submitted operation will not be replayed",
+                )
+                continue
             try:
                 record_progress(db, run)
             except (OSError, ValueError) as problem:

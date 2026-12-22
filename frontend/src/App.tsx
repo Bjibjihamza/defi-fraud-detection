@@ -9,6 +9,10 @@ const LiveOverview = lazy(async () => ({
   default: (await import('./features/overview/LiveOverview')).LiveOverview,
 }));
 
+const TransactionLab = lazy(async () => ({
+  default: (await import('./features/lab/TransactionLab')).TransactionLab,
+}));
+
 export function App() {
   return (
     <Routes>
@@ -18,7 +22,12 @@ export function App() {
             <LiveOverview />
           </Suspense>
         } />
-        {destinations.filter(({ description }) => description).map((destination) => (
+        <Route path="/transaction-lab" element={
+          <Suspense fallback={<LoadingState label="Loading Transaction Lab" />}>
+            <TransactionLab />
+          </Suspense>
+        } />
+        {destinations.filter(({ path }) => path !== '/' && path !== '/transaction-lab').map((destination) => (
           <Route key={destination.path} path={destination.path}
             element={<DevelopmentPage destination={destination} />} />
         ))}

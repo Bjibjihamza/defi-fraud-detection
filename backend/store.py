@@ -158,7 +158,7 @@ def metrics(db):
 
 def simulation(db, run_id):
     row = db.execute(
-        "SELECT * FROM simulation_runs WHERE run_id=%s", (run_id,)
+        "SELECT * FROM simulation_runs WHERE run_id=%s AND lab_request IS NULL", (run_id,)
     ).fetchone()
     if row is None:
         return None

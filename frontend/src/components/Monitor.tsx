@@ -71,7 +71,7 @@ export function DataSection<T>({ resource, label, children }: {
   );
 }
 
-export function CopyHash({ value, label = 'hash' }: { value: string | null; label?: string }) {
+export function CopyHash({ value, label = 'hash', compact = false }: { value: string | null; label?: string; compact?: boolean }) {
   const [message, setMessage] = useState('');
   if (!value) return <span className="text-dim">—</span>;
 
@@ -89,7 +89,7 @@ export function CopyHash({ value, label = 'hash' }: { value: string | null; labe
     <span className="hash-control">
       <button type="button" className="hash-button" title={value}
         aria-label={`Copy ${label} ${value}`} onClick={() => void copy()}>
-        <span className="font-mono">{shortHex(value)}</span>
+        {!compact && <span className="font-mono">{shortHex(value)}</span>}
         {message === 'Copied' ? <Check size={13} /> : <Copy size={13} />}
       </button>
       <span className="sr-only" role="status">{message}</span>
