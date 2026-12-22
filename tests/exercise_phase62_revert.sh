@@ -16,8 +16,10 @@ export LOCAL_UID=$(id -u) LOCAL_GID=$(id -g)
 cd "$sandbox"
 mkdir -p data/{deployments,simulations}
 ( umask 077; python3 -c 'import secrets; print("POSTGRES_PASSWORD=" + secrets.token_hex(24))' > .env )
-base=(docker compose --profile local)
-phase2=(docker compose -f docker-compose.yml -f infrastructure/compose.phase2.yml --profile local --profile phase2)
+# Mark this server as disposable. Tests refuse to write to any server without the marker.
+printf 'services:\n  postgres:\n    command: [postgres, -c, cluster_name=sentinel-disposable]\n' > disposable.yml
+base=(docker compose -f docker-compose.yml -f disposable.yml --profile local)
+phase2=(docker compose -f docker-compose.yml -f disposable.yml -f infrastructure/compose.phase2.yml --profile local --profile phase2)
 cleanup() {
     "${base[@]}" down --volumes >/dev/null
 }

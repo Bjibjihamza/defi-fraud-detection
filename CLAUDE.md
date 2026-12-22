@@ -23,8 +23,8 @@ Both → enricher (11 features) → `transactions.enriched` → ML worker → `a
 | `ingestion/`, `processing/` | Collector, producer, schemas, enricher, `feature_engineering.py`, inference worker |
 | `machine_learning/` | Dataset generation, comparative study, `predict.py` |
 | `audit/` | Evidence encoding, anchoring, verifier |
-| `backend/` | FastAPI: `api.py`, `store.py`, `simulations.py`; Transaction Lab: `lab_*.py` |
-| `frontend/src/` | React app: `routes.ts`, `features/overview`, `features/lab`, `components/Monitor.tsx` |
+| `backend/` | FastAPI: `api.py`, `store.py`, `simulations.py`, `network.py` (graph); Transaction Lab: `lab_*.py` |
+| `frontend/src/` | React app: `routes.ts`, `features/overview`, `features/lab`, `features/network` (D3 in `graph.ts`, pure logic in `model.ts`), `components/Monitor.tsx` |
 | `dashboard/` | Legacy Streamlit; keep it until its replacement is accepted |
 | `database/migrations/` | Additive SQL, applied by the init services |
 | `infrastructure/` | Compose overlays per phase, Dockerfiles, Nginx config |
@@ -59,9 +59,10 @@ docker run --rm --network none -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTEC
 | `test_phase4` | `defi-fraud-ml:phase4` |
 | `test_phase5` | `defi-fraud-phase5:local` |
 | `test_phase62` | `defi-fraud-monitoring:phase6` |
-| `test_phase6` | Needs the live database; run it inside the `api` container. It uses temporary tables only. |
+| `test_phase6`, `test_phase63` | Need PostgreSQL: run `tests/exercise_phase63_db.sh`, which uses a disposable copy. The active server refuses them. |
+| `test_database_policy` | Host Python: `python3 -m unittest tests.test_database_policy` |
 
-**These submit real transactions to the persistent local chain, so ask first:** `verify_phase6 --launch`, `verify_phase62`, `browse_phase6 --launch`, `browse_phase62 --launch`, and any POST to `/simulations` or `/lab/runs`. `exercise_phase62_revert.sh` uses a disposable chain; run it without other heavy jobs.
+**These submit real transactions to the persistent local chain, so ask first:** `verify_phase6 --launch`, `verify_phase62`, `browse_phase6 --launch`, `browse_phase62 --launch`, `browse_phase63 --launch`, and any POST to `/simulations` or `/lab/runs`. `exercise_phase62_revert.sh` uses a disposable chain; run it without other heavy jobs.
 
 Browser tests need Playwright 1.66.1 in a throwaway virtual environment, not the host Python. Run live suites one at a time: the Lab accepts a single active job. In mobile checks compare `scrollWidth` with the fixed viewport width, because `innerWidth` grows with overflow.
 
@@ -77,13 +78,16 @@ Browser tests need Playwright 1.66.1 in a throwaway virtual environment, not the
 - Token amounts, wei and loan IDs are integers internally and decimal strings in JSON. Timestamps are UTC.
 - Ground-truth labels stay out of streams, features and API responses.
 - Scores are experimental anomaly indicators, not proof of fraud. Do not label a wallet fraudulent from one transaction.
+- Tests open PostgreSQL only through `tests/database_access.py`: `disposable_database()` for writes, `read_only_database()` for live checks. Never bypass it, pipe a test into a live container, or mark the active server as disposable. `ingestion.runtime.database()` is writable and autocommits; misusing it once damaged live history (README, Phase 6.3).
+- Run live checks with `tests/verify_live.sh <service> <module>`; `audit-worker verify_integrity` checks every record and proof.
+- Graph edges follow the money: payment sender → recipient, loan platform → borrower, repayment borrower → platform. Do not count `Transfer` logs or audit anchors.
 - Reuse existing modules, avoid new dependencies, and add a new migration rather than editing an applied one.
 - New API routes also need entries in `infrastructure/sentinel.nginx.conf` and the `frontend/vite.config.ts` proxy; both are allowlists. New migrations need an entry in the image's `.dockerignore`.
 
 ## Known limitations
 
 - Synthetic holdout recall is 32.12% (elevated) and 18.14% (critical). Live events are unlabeled.
-- Training data has no anomalous repayments and live repayment timing differs, so every live repayment observed so far is flagged (32 of 32 on 2026-12-22). Treat this as distribution shift.
+- Training data has no anomalous repayments and live repayment timing differs, so every live repayment observed so far is flagged (33 of 33 on 2026-12-22). Treat this as distribution shift.
 - Worker images may lag `simulator/local_chain.py` and `audit/verifier.py`. Compare behaviour before rebuilding; restart only affected services with `up -d --no-deps --wait <service>`.
 - Block timestamps are simulator-controlled and can differ from wall-clock time. Do not derive latency from them.
 

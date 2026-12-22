@@ -18,8 +18,10 @@ cd "$sandbox"
 mkdir -p data/{deployments,simulations,evidence,ml/phase4-study/frozen}
 cp "$project_root"/data/ml/phase4-study/frozen/{model.joblib,metadata.json} data/ml/phase4-study/frozen/
 (umask 077; sed "s/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_hex(24))')/" .env.example > .env)
-base=(docker compose --profile local)
-all=(docker compose -f docker-compose.yml -f infrastructure/compose.phase2.yml -f infrastructure/compose.phase3.yml
+# Mark this server as disposable. Tests refuse to write to any server without the marker.
+printf 'services:\n  postgres:\n    command: [postgres, -c, cluster_name=sentinel-disposable]\n' > disposable.yml
+base=(docker compose -f docker-compose.yml -f disposable.yml --profile local)
+all=(docker compose -f docker-compose.yml -f disposable.yml -f infrastructure/compose.phase2.yml -f infrastructure/compose.phase3.yml
      -f infrastructure/compose.phase5.yml --profile local --profile phase2 --profile phase3 --profile phase5)
 cleanup() {
     status=$?
@@ -34,6 +36,9 @@ docker tag defi-fraud-detection-simulator:latest "${COMPOSE_PROJECT_NAME}-simula
 "${base[@]}" up -d --wait --wait-timeout 90
 "${all[@]}" run --rm --no-deps simulator blockchain.script.deploy_local --deployment-id phase5-isolated
 "${all[@]}" up --no-build -d --wait --wait-timeout 120 collector session-producer enricher ml-worker audit-worker
+
+marker=$("${base[@]}" exec -T postgres sh -ec 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SHOW cluster_name"')
+[[ $marker == sentinel-disposable ]] || { echo 'Refusing to inject faults: the server is not disposable' >&2; exit 1; }
 
 rpc() { "${base[@]}" exec -T anvil cast rpc --rpc-url http://anvil:8545 "$@"; }
 query() {

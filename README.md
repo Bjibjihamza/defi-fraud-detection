@@ -571,8 +571,7 @@ The API integration command submits real transactions on the local test deployme
 mkdir -p data/frontend/phase6.2
 python3 -m tests.verify_phase62 --output data/frontend/phase6.2/api-acceptance.json
 "${sentinel[@]}" cp data/frontend/phase6.2/api-acceptance.json api:/tmp/lab-acceptance.json
-"${sentinel[@]}" exec -T api sh -c 'cat > /tmp/verify_phase62_stream.py && PYTHONPATH=/workspace python /tmp/verify_phase62_stream.py /tmp/lab-acceptance.json' \
-  < tests/verify_phase62_stream.py
+tests/verify_live.sh api verify_phase62_stream /tmp/lab-acceptance.json
 bash tests/exercise_phase62_revert.sh
 python -m tests.browse_phase62 --launch
 ```
@@ -606,3 +605,78 @@ The final pass ran against the deployed build. Live totals across all acceptance
 These are worker observations on a shared development machine with local Anvil confirmation settings. Earlier development runs on 21 December raised the totals from 64 to 79. The first smoke payment of that day has missing session context because it lacked the producer's deployment marker, and its late session was retained.
 
 **Repayment limitation:** all 32 live repayments are flagged, 25 as critical and 7 as elevated, including ordinary partial and full repayments. The training data contains no anomalous repayments and its repayment intervals differ from the live chain. These alerts reflect distribution shift and are not evidence of fraud. Their proofs show that the recorded score was not altered, not that the score is correct. The model and thresholds remain frozen.
+
+## Phase 6.3 — Live Transaction Network
+
+`/transaction-network` draws canonical DUSD movements as an interactive D3 force graph. It is read-only. Data comes from one endpoint, `GET /network`; the existing `/transactions` route was not enough because it has no score, alert or proof per event and returns at most 100 rows.
+
+### Graph model
+
+A **node** is a wallet or the `DeFiPlatform` contract, identified by its address. Names such as `actor-01` come from the deployment manifest. They are test labels, not verified identities, and other addresses stay unnamed.
+
+An **edge** is one canonical event, identified by `chain_id:tx_hash:log_index`. Its direction follows the money:
+
+| Event | Source | Destination | Contract evidence |
+|---|---|---|---|
+| `Payment` | Sender | Recipient | `safeTransferFrom(sender, recipient)` |
+| `LoanIssued` | DeFiPlatform | Borrower | `safeTransfer(borrower)` from the pool |
+| `LoanRepaid` | Borrower | DeFiPlatform | `safeTransferFrom(borrower, platform)` |
+
+The wallet that sent the transaction is returned separately as `actor`. The ERC-20 `Transfer` log of the same call describes the same movement and is not counted again. Audit anchors and pool funding are not edges.
+
+- **Severity** belongs to the exact event revision and block hash. An event without a score is pending, never normal. A replaced event does not inherit the former score or proof.
+- **Aggregated mode** groups by source, destination and operation. Totals are exact integers. The edge takes the highest severity it contains, with no averaging, and is pending only when nothing is scored.
+- **Edge width** (1.2–7 px) and **node radius** (13–32 px) use a square-root scale relative to the largest visible amount and operation count.
+- **Colour** shows severity. **Line style** shows the operation: solid payment, dashed loan, dotted repayment. Edges always bend left of their direction, so opposite flows never overlap.
+
+### API
+
+`GET /network` accepts `limit` (1–1000, default 500), `window_seconds` or `start`/`end`, repeated `operation` and `severity` (including `PENDING`), `wallet` (address, address prefix or part of a label), `min_amount`, `max_amount`, `tx_hash` (or prefix) and `run_id`. All filters combine. The response holds the newest matching events, their wallets with lifetime totals, recent runs, and `matched_events` with `truncated`.
+
+- Block timestamps run ahead of wall-clock time on the local chain, so `window_seconds` ends at the latest event, not at the current time.
+- Run filtering relies on recorded transaction hashes. Events from runs started on the command line have no run.
+
+Aggregated relationships is the default mode. The page loads the newest 500 matching events and always states whether the result is complete or partial. It also explains that relative ranges count back from the latest indexed event. Switching modes keeps node positions and zoom.
+
+The page polls every 5 seconds, one request at a time. Unchanged responses cause no work in the graph. Positions, zoom and selection survive refreshes, and only newly discovered wallets restart the simulation. Individual mode draws at most the newest 300 events; statistics, the list and aggregated mode cover every returned event.
+
+### Verify
+
+```bash
+tests/verify_live.sh api verify_phase63             # graph against chain and database, read-only
+tests/verify_live.sh audit-worker verify_integrity  # all records, Kafka and proofs, read-only
+tests/verify_live.sh api test_live_guard            # the active database refuses test writes
+python3 -m unittest tests.test_database_policy      # static check of every test file
+tests/exercise_phase63_db.sh                 # retraction, replacement and pending states on a disposable copy
+python -m tests.browse_phase63               # read-only; needs Playwright
+python -m tests.browse_phase63 --launch      # submits three local transactions
+```
+
+### Observed acceptance (22 December 2026)
+
+- All 125 edges match the platform logs, the token `Transfer` logs and the database rows for source, destination, amount, severity, alert and proof. There are no duplicates. Eight filter combinations match an independent scan.
+- Three live operations added exactly three edges. They appeared 1.3–4.5 seconds after the event became canonical, which is the polling interval. Scores had arrived by then, so the pending state was tested only with intercepted responses and the disposable database.
+- The endpoint took 95–224 ms for the full history. The first graph appeared after 0.7–1.8 seconds in headless Chromium.
+- No reorganization has occurred on this chain. Retraction and replacement were tested on the disposable database and in the browser with intercepted responses.
+
+### Database incident and safeguards
+
+**Incident (22 December 2026).** A new integration test was meant to change temporary tables only. The service helper `database()` autocommits, so each `ON COMMIT DROP` table disappeared at once and later statements reached the real tables. One historical transaction and its enriched row were deleted, and three fields of another transaction were changed. The blockchain, Kafka, predictions, alerts, loans and proofs were not affected. A foreign key error exposed the problem within the same run.
+
+**Recovery.** The original values came from Kafka, the stored prediction snapshots and the old row versions still on disk. The repair was rehearsed on a disposable copy, approved, and applied in one transaction that would have aborted on any mismatch. Afterwards `verify_integrity` matched all 125 events with the chain, both Kafka topics, the enriched features, the predictions, the alerts, the loan state in the contract and all 43 proofs. The 122 earlier events also match the report saved before the incident.
+
+**Prevention.** Tests can open PostgreSQL only through `tests/database_access.py`:
+
+- `disposable_database()` writes only to a server started with `cluster_name=sentinel-disposable`. PostgreSQL accepts this setting at server start only, so no client option or environment variable can make the active server pass. Anything else is refused before the first statement.
+- `read_only_database()` is used for live checks. `tests/verify_live.sh` also forces read-only sessions from outside the module.
+- `tests/test_database_policy.py` fails if a test file opens its own connection or writes without the disposable connection.
+- The disposable suites start their own marked server.
+
+These safeguards cover the project's tests. They do not restrict the services or a person with the database password.
+
+### Limitations
+
+- The endpoint evaluates its joined query over the full event table before applying `limit`. This is fast for hundreds of events but was not measured for large histories.
+- Individual mode is dense when two wallets share dozens of events. Aggregated mode is clearer.
+- Loans and repayments keep the known distribution shift: all 33 live repayments are flagged. Severity describes a model score, not a wallet.
+- Live balances cover configured wallets and the lending pool only.

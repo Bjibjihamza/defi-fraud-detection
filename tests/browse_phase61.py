@@ -112,6 +112,10 @@ async def exercise(url, screenshot_dir):
                 await expect(
                     page.get_by_role("heading", name="Wallet Explorer")
                 ).to_be_visible()
+            elif path == "/transaction-network":
+                await expect(
+                    page.get_by_role("region", name="Network filters")
+                ).to_be_visible()
             else:
                 await expect(
                     page.get_by_role("heading", name="In development")

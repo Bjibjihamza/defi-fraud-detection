@@ -11,7 +11,8 @@ from web3.logs import DISCARD
 
 from audit.proof_generator import event_identity
 from backend.lab_chain import lab_chain
-from ingestion.runtime import database, kafka_config, topic
+from ingestion.runtime import kafka_config, topic
+from tests.database_access import read_only_database
 
 
 def kafka_records(name, wanted):
@@ -64,7 +65,7 @@ def reconcile(path):
     )
     web3, _, contracts = lab_chain()
     proofs = 0
-    with database() as db:
+    with read_only_database() as db:
         for tx_hash, step in steps.items():
             chain, session, value = (
                 onchain[tx_hash],

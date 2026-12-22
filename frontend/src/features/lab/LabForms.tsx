@@ -13,10 +13,11 @@ interface FormProps {
   submit: (request: LabRequest) => Promise<void>;
 }
 
-export function ManualForm({ wallets, blocked, submit }: FormProps & { wallets: Wallets }) {
-  const [wallet, setWallet] = useState('');
+export function ManualForm({ wallets, suggested, blocked, submit }: FormProps & { wallets: Wallets; suggested: string }) {
+  const suggestedRole = wallets.wallets.find(({ address }) => address === suggested)?.role;
+  const [wallet, setWallet] = useState(suggestedRole === 'actor' ? suggested : '');
   const [operation, setOperation] = useState<Operation>('PAYMENT');
-  const [recipient, setRecipient] = useState('');
+  const [recipient, setRecipient] = useState(suggestedRole === 'recipient' ? suggested : '');
   const [loanId, setLoanId] = useState('');
   const [amount, setAmount] = useState('');
   const actors = wallets.wallets.filter(({ role }) => role === 'actor');

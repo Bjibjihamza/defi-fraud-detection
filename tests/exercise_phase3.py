@@ -4,8 +4,9 @@ import os
 import time
 from datetime import UTC, datetime, timedelta
 
-from ingestion.runtime import database, producer, publish, schema, topic
+from ingestion.runtime import producer, publish, schema, topic
 from ingestion.schemas import ENRICHED, OFFCHAIN, ONCHAIN
+from tests.database_access import disposable_database
 from tests.verify_phase3 import kafka_records
 
 ACTOR = "0x" + "a" * 40
@@ -59,7 +60,7 @@ def exercise():
         "accept-"
     ) and schema().startswith("accept_")
     client = producer()
-    with database() as db:
+    with disposable_database() as db:
         config = db.execute("SELECT * FROM stream_config").fetchone()
 
         def send(name, record):
