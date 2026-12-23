@@ -1,10 +1,10 @@
-import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { AuditLink } from '../../components/AuditLink';
 import { Lifecycle } from '../../components/Lifecycle';
 import { Badge, CopyHash, EmptyState, Panel, SeverityBadge } from '../../components/Monitor';
 import type { Tone } from '../../components/Monitor';
 import { exactTime, formatAmount, formatCount, formatScore, formatUtc, operationLabels } from '../../lib/format';
+import { eventGraphPath, eventPath, here, runPath } from '../../lib/navigation';
 import type { LabStep, Run, RunSummary } from './api';
 import { runLabel } from './LabForms';
 
@@ -12,7 +12,7 @@ const statuses = {
   QUEUED: ['Queued', 'muted'], RUNNING: ['Running', 'chain'], SUCCEEDED: ['Succeeded', 'normal'],
   PREPARING: ['Preparing', 'muted'], SUBMITTED: ['Submitted', 'chain'], MINED: ['Mined', 'normal'],
   FAILED: ['Failed', 'critical'], INCOMPLETE: ['Incomplete', 'elevated'],
-  CONFIRMED: ['Confirmed', 'normal'], PENDING: ['Pending', 'muted'],
+  CONFIRMED: ['Anchor confirmed', 'chain'], PENDING: ['Pending', 'muted'],
   COMPLETE: ['Complete', 'normal'], NOT_APPLICABLE: ['Not applicable', 'muted'], NOT_RECORDED: ['Not recorded', 'muted'],
 } as const satisfies Record<string, readonly [string, Tone]>;
 
@@ -41,8 +41,10 @@ export function RecentRuns({ items, selected, setSelected }: {
   );
 }
 
-function Overview({ step, decimals }: { step: LabStep; decimals?: number }) {
-  const location = useLocation();
+function Overview({ run, step, decimals }: { run: string; step: LabStep; decimals?: number }) {
+  // Names the run and step, so that returning opens this transaction even after newer runs.
+  const path = runPath(run, step.position);
+  const state = here(useLocation(), path);
   const prediction = step.prediction;
   return (
     <div className="lab-focus">
@@ -63,13 +65,16 @@ function Overview({ step, decimals }: { step: LabStep; decimals?: number }) {
           <div><dt>Block</dt><dd>{formatCount(step.block_number)}{step.block_timestamp && <time dateTime={step.block_timestamp}>{exactTime(step.block_timestamp)}</time>}</dd></div>
           <div><dt>Canonical event</dt><dd>{step.canonical === true ? `Revision ${step.revision}` : step.canonical === false ? 'Orphaned' : step.state === 'FAILED' ? 'Not applicable' : 'Pending'}</dd></div>
         </dl>
-        {step.event_id && <Link className="button" state={{ from: `${location.pathname}${location.search}` }}
-          to={`/investigation/${encodeURIComponent(step.event_id)}${step.revision === null ? '' : `?revision=${step.revision}`}`}>Investigate transaction</Link>}
+        {step.event_id && <div className="inv-actions">
+          <Link className="button" state={state} to={eventPath(step.event_id, step.revision)}>Investigate transaction</Link>
+          {step.canonical && <Link className="button" state={state} to={eventGraphPath(step.event_id)}>Show in graph</Link>}
+        </div>}
         <h3>Risk assessment</h3>
         {prediction ? (
           <>
             <div className="lab-score"><strong>{formatScore(prediction.risk_score)}</strong><span>/ 100</span><SeverityBadge severity={prediction.severity} /></div>
-            <p className="lab-hint">Elevated ≥ {formatScore(prediction.elevated_threshold)} · Critical ≥ {formatScore(prediction.critical_threshold)}</p>
+            <p className="lab-hint">Elevated ≥ {prediction.elevated_threshold} · Critical ≥ {prediction.critical_threshold}. An experimental anomaly score, not proof of fraud.
+              {step.operation === 'LOAN_REPAID' && ' Live repayments differ from the training data and are flagged routinely.'}</p>
             <p className="lab-hint font-mono">{prediction.model_version}</p>
           </>
         ) : <p className="lab-hint">{step.stages.prediction.state === 'NOT_APPLICABLE' ? 'No score applies to this operation.' : 'No prediction has been recorded.'}</p>}
@@ -81,15 +86,16 @@ function Overview({ step, decimals }: { step: LabStep; decimals?: number }) {
             {step.proof?.anchor_block != null && <small>Block {step.proof.anchor_block}</small>}</dd></div>
           {step.proof?.submitted_at && <div><dt>Anchor submitted</dt><dd><time dateTime={step.proof.submitted_at}>{exactTime(step.proof.submitted_at)}</time></dd></div>}
         </dl>
-        {step.alert && step.proof && <AuditLink alertId={step.alert.alert_id} />}
+        {step.alert && step.proof && <AuditLink alertId={step.alert.alert_id} from={path} />}
       </div>
     </div>
   );
 }
 
-export function RunTracker({ run, decimals }: { run: Run; decimals?: number }) {
-  const [position, setPosition] = useState(1);
-  const focused = run.steps.find((step) => step.position === position) ?? run.steps[0];
+export function RunTracker({ run, decimals, step: wanted, tx, setStep }: {
+  run: Run; decimals?: number; step: string | null; tx: string | null; setStep: (position: number) => void;
+}) {
+  const focused = run.steps.find(({ position, tx_hash }) => wanted ? String(position) === wanted : tx !== null && tx_hash === tx) ?? run.steps[0];
   const finished = run.successful + run.failed + run.incomplete + run.skipped;
   return (
     <Panel id="lab-tracker" title="Execution tracker" subtitle={runLabel(run.request)} action={<Status value={run.status} />}>
@@ -108,7 +114,7 @@ export function RunTracker({ run, decimals }: { run: Run; decimals?: number }) {
                 <tbody>{run.steps.map((step) => (
                   <tr key={step.position}>
                     <td><button type="button" className="lab-step" aria-pressed={step.position === focused.position}
-                      onClick={() => setPosition(step.position)}>{step.position}. {operationLabels[step.operation]}</button></td>
+                      onClick={() => setStep(step.position)}>{step.position}. {operationLabels[step.operation]}</button></td>
                     <td><CopyHash value={step.tx_hash} label="execution transaction hash" /></td>
                     <td><Status value={step.state} /></td>
                     <td>{step.prediction ? <span className="lab-result-risk"><SeverityBadge severity={step.prediction.severity} />{formatScore(step.prediction.risk_score)}</span> : '—'}</td>
@@ -118,7 +124,7 @@ export function RunTracker({ run, decimals }: { run: Run; decimals?: number }) {
                 ))}</tbody>
               </table>
             </div>
-            <Overview step={focused} decimals={decimals} />
+            <Overview run={run.run_id} step={focused} decimals={decimals} />
           </>
         ) : <EmptyState>{run.status === 'FAILED' ? 'No transaction was recorded for this run.' : 'Waiting for the runner to prepare the first operation.'}</EmptyState>}
       </div>

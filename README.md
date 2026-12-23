@@ -1,6 +1,6 @@
 # DeFi fraud detection
 
-Academic prototype for real-time fraud detection in DeFi transactions, with machine learning and on-chain audit proofs. The technical specification, `Cahier_des_charges_technique_Groupe4.pdf`, is local project documentation under `docs/`. The stack covers local infrastructure, DeFi simulation, streaming enrichment and offline anomaly detection.
+Academic prototype for real-time fraud detection in DeFi transactions, with machine learning and on-chain audit proofs. The technical specification, `Cahier_des_charges_technique_Groupe4.pdf`, is local project documentation under `docs/`. The stack covers local infrastructure, DeFi simulation, streaming enrichment, anomaly detection, on-chain proofs and the DeFi Sentinel web application. To present it, start with the [demonstration guide](#demonstration-guide).
 
 ## Local infrastructure
 
@@ -406,7 +406,7 @@ The model emits experimental anomaly scores. The synthetic test recall remains 3
 
 ## Phase 6 — Monitoring API and dashboard
 
-FastAPI reads the current chain, enrichment, scoring and audit records from PostgreSQL. It checks the live AuditRegistry for evidence verification and queries Kafka for consumer lag. Streamlit renders the API responses in five views. Overview tracks canonical activity and infrastructure. Transactions exposes filters, event revisions and feature snapshots. Fraud Alerts displays experimental anomaly scores and the applicable thresholds. Blockchain Audit shows anchor records and verifies uploaded evidence. Simulation launches predefined campaigns and polls for receipts, predictions and alerts.
+FastAPI reads the current chain, enrichment, scoring and audit records from PostgreSQL. It checks the live AuditRegistry for evidence verification and queries Kafka for consumer lag. Streamlit renders the API responses in five views. Overview tracks canonical activity and infrastructure. Transactions exposes filters, event revisions and feature snapshots. Risk Alerts displays experimental anomaly scores and the applicable thresholds. Blockchain Audit shows anchor records and verifies uploaded evidence. Simulation launches predefined campaigns and polls for receipts, predictions and alerts.
 
 The API and dashboard bind to loopback. PostgreSQL, Kafka and Anvil stay on the existing internal Docker network. The dashboard calls the API server-side. The API can enqueue jobs in PostgreSQL, while a separate runner executes the existing simulator with a fixed entry point, the configured Anvil deployment, a stored random seed and three actions or loan cycles per run. The database allows only one queued or running dashboard job. The runner also shares the existing Anvil lock with the simulator and audit worker. Jobs interrupted after submission preserve recorded receipts and report failure so they can be inspected without replaying transactions.
 
@@ -1035,3 +1035,162 @@ On 23 December 2026 two containers ran an earlier build of their image tag. Thei
 | `simulation-runner` | `defi-fraud-monitoring:phase6` | `25500a2277cc` | Changes with every API build | Only the API routes of later phases, which the runner does not import. Its own code and all packages are identical |
 
 Rebuilding them is not necessary, because it would not change their behaviour. The next normal `up -d` for these services replaces them with the current image.
+
+## Phase 6.8 — Integrated application and demonstration
+
+The seven workspaces now work as one application. This phase added no service, API route, table or dependency. It connected the pages, corrected wording that claimed too much, and tested complete journeys. The only server change is one PostgreSQL setting, described under [Lab run latency](#lab-run-latency).
+
+To present the project, go to the [demonstration guide](#demonstration-guide).
+
+### Dashboard architecture
+
+The browser talks only to Nginx on port 3000. Nginx serves the React build and passes an allowlist of paths to FastAPI. FastAPI reads PostgreSQL, the chain, Kafka metadata, the evidence folder and the ML report. Its only writes are queued Lab and simulation jobs, which the `simulation-runner` executes.
+
+| Workspace | Path | Question it answers | Continues to |
+|---|---|---|---|
+| Live Overview | `/` | What is happening now? | Every other workspace |
+| DeFi Transaction Lab | `/transaction-lab` | What happens when I submit an operation? | Graph, investigation, proof |
+| Live Transaction Network | `/transaction-network` | Who paid whom? | Investigation, proof, Lab run, Lab form for a wallet |
+| Investigation Center | `/investigation` | Why does this event have this score? | Graph, proof, Integrity Lab, explanation, shift, Lab run |
+| Blockchain Audit | `/blockchain-audit` | Is the stored evidence still the anchored evidence? | Investigation, graph |
+| Machine Learning & Data Quality | `/ml-data-quality` | How good is the model, and where does live data differ? | Investigation |
+| Infrastructure Monitoring | `/infrastructure` | Which services run, and is work waiting? | The workspace of the selected component |
+
+- **One identity.** Links carry the event ID and revision, the alert ID, or the run and transaction. They are built in `frontend/src/lib/navigation.ts` and nowhere else.
+- **Way back.** Every “Back” link returns to the previous workspace with its filters, also after several steps.
+- **Wallet → Lab** selects the wallet and operation in the form. It never submits.
+- **Two transactions.** The original DeFi operation and the audit anchor always have separate labels.
+
+### Terms on the pages
+
+| Label | Meaning |
+|---|---|
+| Reachable (Overview) | The dependency answered the API. This is not Docker health. |
+| Healthy (Infrastructure) | A check of that service succeeded recently. |
+| Anchor confirmed | The anchoring transaction was mined and recorded. The evidence was not checked by this label. |
+| Verified | The exact bytes were hashed now and equal the digest in `AuditRegistry`. |
+| Normal, Elevated, Critical | Experimental score below 95, from 95, from 99. Not proof of fraud. |
+
+### Demonstration guide
+
+About 7 minutes. Start the stack, open <http://127.0.0.1:3000>, and check that the Overview shows “Dependencies reachable”. Step 2 submits real transactions on the local chain, which stay in the history. Without them, use the recorded examples below.
+
+| # | Time | Do this | Say this |
+|---|---:|---|---|
+| 1 | 45 s | **Live Overview.** Point at the counts, the score distribution and the infrastructure panel. | On-chain events and off-chain sessions are joined, scored by a frozen model, and critical alerts are anchored on the chain. |
+| 2 | 60 s | **DeFi Transaction Lab.** In “Manual operation”, choose Payment, `actor-02`, `recipient-01`, 12.5 and submit. Optionally issue a loan of 60. | These are real transactions through the Solidity contract. Submission takes about 5 seconds to start. |
+| 3 | 45 s | Stay in **Execution tracker**. | Receipt, event, session, 11 inputs, prediction, alert and proof, each with its stored time. |
+| 4 | 45 s | Click **Show in graph**. Clear the filters to see all wallets. | The arrow follows the money. Color is severity, line style is the operation. |
+| 5 | 60 s | Click **Investigate transaction**, then **Model inputs**. | These are the exact stored inputs. For recorded examples, contributions are shown too. The score is an indicator, not a verdict. |
+| 6 | 45 s | Open recorded example B, then **Alert and proof** → **Verify evidence in Blockchain Audit** → **Verify original**. | The operation and the anchor are two transactions. The digest is read from the chain. |
+| 7 | 60 s | Click **Try to tamper with a copy** → **Change one amount digit** → **Verify modified copy**, then **Restore original** and verify again. | One digit changes about half of the 256 bits. Only a browser copy changes; nothing is stored. |
+| 8 | 60 s | **Machine Learning & Data Quality** → **Evaluation**, then **Distribution shift** → **Loans repaid**. | Synthetic recall is only 32.12% and 18.14%. Every live repayment is flagged, because live timing differs from the training data. |
+| 9 | 45 s | **Infrastructure Monitoring.** Select “ML inference”, then open **Streaming**. | The graph shows declared connections and stored progress. It has no Docker access and no controls. |
+
+**Recorded examples.** Paste a hash into “Transaction hash” in the Investigation Center, then click **Investigate**.
+
+| | Operation | Score | Transaction |
+|---|---|---|---|
+| A | Payment, 3.25 DUSD, block 261 | Normal | `0xb1acf7295884be7c6992c47bd9d75094d5b302c151e59e2cad2485533ac3b149` |
+| B | Loan issued, 184 DUSD, block 258, anchor in block 260 | 100.0 Critical | `0x48b3307fd7a1132a489ebf8a096275b64e86abe0226023a71f9e5418b94024fe` |
+| C | Loan repaid, 12.5 DUSD, block 263, anchor in block 264 | Critical (known shift) | `0x421dbe599e452beef08f02af74e8a03dbc8e2c45d3ecf314e597fba23d3211d8` |
+
+**If something fails**
+
+- *The Lab is slow or the submission fails.* Do not submit again: open the run under “Recent runs”. If it does not finish, continue with example B. Its recorded steps are at “Open in the Lab” in the graph.
+- *The new payment is normal.* That is expected, and it has no proof. Continue with example B. Never raise amounts to force an alert.
+- *“Explanation unavailable”.* Explanations are built offline. New events have none until the report is rebuilt. Use example B.
+- *A page shows “Unavailable”.* Open Infrastructure Monitoring to see which check failed. All other steps still work on stored records.
+- *These hashes exist only in this deployment.* On a new installation, run a small Lab campaign first and pick examples from the Investigation Center.
+
+### Verify
+
+```bash
+python -m tests.browse_phase68                    # all journeys, read-only; --only runs one part
+python3 -m tests.reconcile_phase68 record FILE    # fingerprint of every row, file, offset and check
+python3 -m tests.reconcile_phase68 compare BEFORE AFTER --demo data/frontend/phase6.8/demo.json
+tests/verify_live.sh audit-worker verify_phase68 TX_HASH    # one transaction through every stage
+tests/verify_live.sh ml-worker verify_phase68 --rescore     # stored scores against the frozen model
+```
+
+`python -m tests.browse_phase68 --launch` submits three real transactions. Run it only on purpose.
+
+### Observed acceptance (23 December 2026)
+
+**Three new operations**, submitted once through the page by `actor-02`:
+
+| | Payment | Loan issued | Loan repaid |
+|---|---|---|---|
+| Amount | 12.5 DUSD | 60 DUSD, loan 37 | 20 DUSD, 40 remaining |
+| Transaction | `0x44af7397…d4689a` | `0xafacdb4a…1225c5` | `0xbda71688…0b12c5` |
+| Block, gas | 265, 44,731 | 266, 118,794 | 268, 54,337 |
+| Score | 1.2 Normal | 99.6 Critical | 100.0 Critical |
+| Evidence digest | None | `0x0cd77c32…fb08b6` | `0x4902aed0…3d8e8c` |
+| Anchor | None | Block 267, verified | Block 269, verified |
+
+Time after submission:
+
+| Stage | Payment | Loan issued | Loan repaid |
+|---|---:|---:|---:|
+| Receipt received | 109 ms | 12 ms | 12 ms |
+| Event stored | 264 ms | 219 ms | 226 ms |
+| Session joined | 477 ms | 373 ms | 490 ms |
+| Features stored | 565 ms | 394 ms | 514 ms |
+| Prediction stored | 1,243 ms | 787 ms | 646 ms |
+| Proof confirmed | — | 1,882 ms | 1,537 ms |
+
+Before submission, each job waited 4.6 to 5.2 seconds for the runner and its preparation. These are three single samples on a busy machine, not a benchmark.
+
+Both critical results came from the unchanged model. The wallet already had 15 active loans, and repayments are affected by the known shift. They do not show that the operations were fraudulent.
+
+**Before and after**
+
+| Record | Before | After |
+|---|---:|---:|
+| Transactions, enriched events, predictions | 125 | 128 |
+| Normal / elevated / critical | 61 / 21 / 43 | 62 / 21 / 45 |
+| Alerts | 64 | 66 |
+| Confirmed proofs | 43 | 45 |
+| Loans, Lab and dashboard runs | 36, 46 | 37, 49 |
+| Evidence files | 44 | 46 |
+| Offsets: on-chain, off-chain, enriched, critical | 125, 125, 125, 43 | 128, 128, 128, 45 |
+| Consumer lag, unsent outbox rows | 0, 0 | 0, 0 |
+| Healthy containers | 12 of 12 | 12 of 12 |
+
+All 1,542 earlier rows in 14 tables, including the rows repaired in Phase 6.3, and all 44 earlier evidence files are identical. Model and report files kept their SHA-256. The frozen model reproduces all 128 stored scores.
+
+**Integrity Lab**, example B: 878 bytes with digest `0xc1bb0186…dac1ee5`. One changed digit gave `0xe671a13f…c10cf`, 122 of 256 different bits and `MISMATCH`. The restored bytes were `VERIFIED`. No record changed and no transaction was sent.
+
+**Tests**
+
+| Check | Result |
+|---|---|
+| Frontend: types, build, 42 unit tests | Passed |
+| `test_phase62`, `test_phase66`, `test_phase67`, `test_database_policy` | 2, 10, 16 and 4 tests passed |
+| Disposable PostgreSQL: `exercise_phase63_db.sh` | 32 tests passed |
+| Live, read-only: database guard, `verify_phase63` to `verify_phase67`, `verify_phase62_stream`, `verify_integrity`, `reconcile_phase67` | Passed |
+| Browser suites 6.1 to 6.8, without `--launch` | Passed |
+| Browser suite 6 (Streamlit) | Passed in 4 of 5 runs. One run timed out opening a dropdown |
+
+Two older browser tests changed. Suite 6.3 now waits until the layout is at rest instead of a fixed 3 seconds. Suite 6.6 now accepts alerts that are newer than the report, and checks that their explanation is shown as unavailable.
+
+Not rerun, because their code did not change: Foundry contract tests, `test_phase3`, `test_phase4`, `test_phase5`, `test_phase66_ml`, the disposable-chain revert test, the fresh-installation rehearsal, and every older suite that submits transactions.
+
+### Lab run latency
+
+One browser run received a 503 for a Lab run. PostgreSQL overestimated the cost of the query and compiled it (JIT), which took hundreds of milliseconds for a few milliseconds of work. On a busy machine it passed the 3-second limit. The API now turns JIT off for its read-only snapshots. The response time fell from 179–490 ms (12 requests) to 35–71 ms (10 requests).
+
+### Limitations
+
+- **Repayments:** all 34 live repayments are flagged, 27 critical and 7 elevated. No live payment has been scored critical.
+- **Explanations** cover the 125 events of the last report build, not the three new ones.
+- **Example hashes** in the guide belong to this deployment.
+- **“Back”** history lives in the browser tab. A link opened in a new tab offers the default destination.
+- **Screenshots** of whole pages cut the fixed side bar at the window height. The page itself does not.
+- The limitations of each earlier phase still apply.
+
+### Remaining work
+
+- **Phase 7, public testnet.** Not started, and only on explicit request. It needs a testnet RPC, funded keys kept outside the repository, confirmation depth and reorganization tests on a live chain.
+- **Phase 8, final validation.** A complete run on a fresh machine from the README alone, a decision on removing the Streamlit dashboard, and the final report.
+- **Model.** Labelled, realistic repayment data would be needed before repayment scores mean anything. The model stays frozen until then.

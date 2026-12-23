@@ -138,6 +138,8 @@ function Specific({ node, view: { status, topology } }: { node: TopologyNode; vi
 }
 
 const links: Record<string, [string, string][]> = {
+  sentinel: [['/', 'Open Live Overview']], postgres: [['/investigation', 'Browse stored transactions']], 'transactions.onchain': [['/transaction-network', 'Open transaction network']],
+  'transactions.enriched': [['/ml-data-quality/data-quality', 'Open data quality']], 'session-producer': [['/ml-data-quality/data-quality', 'Open data quality']],
   anvil: [['/transaction-network', 'Open transaction network']], DeFiPlatform: [['/transaction-network', 'Open transaction network']],
   AuditRegistry: [['/blockchain-audit', 'Open Blockchain Audit']], 'audit-worker': [['/blockchain-audit', 'Open Blockchain Audit']], 'evidence-files': [['/blockchain-audit/proofs', 'Browse proofs and evidence']],
   'ml-worker': [['/ml-data-quality', 'Open ML & Data Quality'], ['/investigation?severity=CRITICAL', 'Investigate critical alerts']], 'alerts.critical': [['/investigation?severity=CRITICAL', 'Investigate critical alerts']],

@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { Box, Wallet } from 'lucide-react';
 import { Badge, CopyHash, DataSection, EmptyState, Panel, SeverityBadge } from '../../components/Monitor';
 import { formatAmount, formatCount, formatUtc, operationLabels } from '../../lib/format';
+import { eventPath, here } from '../../lib/navigation';
 import { labApi } from './api';
 import type { Wallets } from './api';
 import { useLabResource } from './useLab';
@@ -9,6 +11,7 @@ import { useLabResource } from './useLab';
 export function WalletExplorer({ data, suggested }: { data: Wallets; suggested: string }) {
   const [selected, setSelected] = useState(suggested);
   const [offset, setOffset] = useState(0);
+  const location = useLocation();
   const current = data.wallets.find(({ address }) => address === selected) ?? data.wallets[0];
   const read = useMemo(() => current ? (signal: AbortSignal) => labApi.wallet(current.address, offset, signal) : null,
     [current?.address, offset]);
@@ -58,7 +61,8 @@ export function WalletExplorer({ data, suggested }: { data: Wallets; suggested: 
                           <td><CopyHash value={tx.tx_hash} label="wallet transaction hash" /><time className="table-meta" dateTime={tx.block_timestamp}>{formatUtc(tx.block_timestamp)} UTC</time></td>
                           <td>{operationLabels[tx.operation]}</td>
                           <td className="font-mono">{amount(tx.amount_raw)}</td>
-                          <td><SeverityBadge severity={tx.severity} /></td>
+                          <td><SeverityBadge severity={tx.severity} />
+                            <Link className="record-link" state={here(location)} to={eventPath(tx.event_id, tx.revision)} aria-label={`Investigate transaction ${tx.tx_hash}`}>Investigate</Link></td>
                         </tr>)}</tbody>
                       </table>
                     </div>

@@ -224,7 +224,7 @@ async def exercise(base, output, launch):
         # Scores depend on chain history. Only a critical step has a proof to display.
         if await critical.count():
             await critical.get_by_role("button").first.click()
-            await expect(tracker.locator(".lab-insight")).to_contain_text("Confirmed")
+            await expect(tracker.locator(".lab-insight")).to_contain_text("Anchor confirmed")
             await expect(
                 tracker.locator(".lab-timeline").get_by_text("Complete", exact=True)
             ).to_have_count(8)

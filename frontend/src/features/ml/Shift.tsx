@@ -1,6 +1,8 @@
 import { DataSection, EmptyState, Panel } from '../../components/Monitor';
 import { useUrlFilters } from '../../components/SortableTable';
+import { Link, useLocation } from 'react-router-dom';
 import { exactTime, formatCount, operationLabels } from '../../lib/format';
+import { here } from '../../lib/navigation';
 import { FEATURE_GROUPS } from '../investigation/model';
 import type { Operation, Severity } from '../../api/types';
 import { LIVE, STATIC, mlApi } from './api';
@@ -20,6 +22,7 @@ function Repayments({ data, model }: { data: Data; model?: ModelReport }) {
   const gap = data.comparisons.find(({ feature, operation }) => feature === 'time_since_last_tx' && operation === 'LOAN_REPAID');
   const minute = data.comparisons.find(({ feature, operation }) => feature === 'tx_count_1min' && operation === 'LOAN_REPAID');
   const earlier = data.earlier.LOAN_REPAID;
+  const location = useLocation();
   return (
     <Panel id="ml-repayments" title="Known limitation: live repayments" className="ml-warning" subtitle={`${formatCount(events)} live repayments scored so far`}>
       <div className="inv-body">
@@ -31,6 +34,7 @@ function Repayments({ data, model }: { data: Data; model?: ModelReport }) {
           <li><strong>The critical cutoff is low.</strong> A repayment is critical above a raw output of {model ? model.model.calibration.LOAN_REPAID.critical.toFixed(3) : 'an unavailable value'}, so moderate differences reach the top of the ranking.</li>
         </ul>
         <p className="inv-text">These differences may explain the many repayment alerts. They do not show that the repayments were fraudulent, and they do not show that every alert was wrong. Phase 4 already recorded this pattern for the first {formatCount(OPERATIONS.reduce((sum, key) => sum + data.earlier[key].events, 0))} live events, which are included here: {formatCount(earlier.events)} repayments, {formatCount(earlier.severities.CRITICAL ?? 0)} critical and {formatCount(earlier.severities.ELEVATED ?? 0)} elevated.</p>
+        <p className="ml-links"><Link className="button" to="/investigation?operation=LOAN_REPAID" state={here(location)}>Investigate live repayments</Link></p>
       </div>
     </Panel>
   );

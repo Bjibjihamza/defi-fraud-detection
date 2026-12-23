@@ -203,7 +203,7 @@ function Original({ data, level }: { data: Data; level: Level }) {
       </Table>
       <div className="inv-body ml-after">
         <h3>Why the original Isolation Forest flagged {percent(forest.elevated.false_positive_rate)} of normal events as elevated</h3>
-        <p className="inv-text">Payments, loan originations and repayments have different normal score ranges. The original study used one global score scale and one pooled threshold, {forest.thresholds.elevated.toFixed(2)}. Normal loan operations scored above it because of their type, not because of their behaviour.</p>
+        <p className="inv-text">Payments, loan issuances and repayments have different normal score ranges. The original study used one global score scale and one pooled threshold, {forest.thresholds.elevated.toFixed(2)}. Normal loan operations scored above it because of their type, not because of their behaviour.</p>
         <Table label="Normal events flagged by the original model" head={['Operation', 'Normal test events', 'Median score', 'Flagged as elevated']}>
           {OPERATIONS.map((operation) => {
             const item = range[operation].normal_original_test;

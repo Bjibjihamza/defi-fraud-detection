@@ -66,7 +66,7 @@ def main():
         page.get_by_role("option").first.click()
         expect(page.get_by_role("heading", name="Prediction history")).to_be_visible()
 
-        open_page(page, "Fraud Alerts")
+        open_page(page, "Risk Alerts")
         page.get_by_role("combobox", name="Severity").click()
         page.get_by_role("option", name="Critical", exact=True).click()
         expect(

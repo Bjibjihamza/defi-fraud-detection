@@ -219,6 +219,17 @@ button.mobile-menu, .mobile-sidebar { display: none; }
 .hash-button svg { color: #849acb; }
 .hash-button:hover { color: #e3eaff; }
 .record-link { display: block; width: max-content; margin-top: 4px; font-size: 11px; color: #b0c2ff; text-decoration: underline; text-underline-offset: 2px; }
+.inv-back { display: inline-flex; align-items: center; gap: 5px; width: max-content; font-size: 12px; color: #b0c2ff; }
+.page-intro .inv-back { margin-bottom: 8px; }
+.inv-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.panel-link { color: #b0c2ff; font-size: 11px; white-space: nowrap; text-decoration: underline; text-underline-offset: 2px; }
+.panel-link:hover { color: #e3eaff; }
+.metric-card { position: relative; }
+.metric-card .panel-link { color: inherit; font-size: inherit; white-space: normal; text-decoration: none; }
+.metric-card .panel-link::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+.metric-card:hover { border-color: #456393; }
+.health-list .panel-link, .health-details .panel-link { color: inherit; font-size: inherit; justify-self: start; text-decoration-color: #4a5f80; }
+.health-more { padding: 0 15px 12px; }
 .table-meta { display: block; margin-top: 2px; color: var(--color-dim); font-size: 10px; white-space: nowrap; }
 .operation { display: inline-flex; align-items: center; gap: 5px; color: #d3def2; white-space: nowrap; }
 .operation svg { color: var(--color-chain); }
@@ -312,4 +323,9 @@ button.mobile-menu, .mobile-sidebar { display: none; }
   .data-table th:first-child, .data-table td:first-child { padding-left: 10px; }
   .data-table th:last-child, .data-table td:last-child { padding-right: 10px; }
   .data-table th, .data-table td { padding-inline: 6px; }
+  .overview .data-table .operation svg { display: none; }
+  .overview .data-table .badge { white-space: normal; }
+  .overview .data-table .badge svg { display: none; }
+  .overview .data-table { font-size: 11px; }
+  .overview .hash-button { gap: 4px; font-size: 10px; }
 }

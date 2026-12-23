@@ -1,6 +1,6 @@
 import { NavLink, Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
 import { EmptyState } from '../../components/Monitor';
-import { proofPath } from '../../components/AuditLink';
+import { proofPath } from '../../lib/navigation';
 import { IntegrityLab } from './IntegrityLab';
 import { Overview } from './Overview';
 import { ProofDetails } from './ProofDetails';

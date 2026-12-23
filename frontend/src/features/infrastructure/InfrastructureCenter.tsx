@@ -4,6 +4,7 @@ import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { BackLink } from '../../components/BackLink';
 import { Badge, EmptyState, LoadingState } from '../../components/Monitor';
 import { formatClock } from '../../lib/format';
+import { readOrigin } from '../../lib/navigation';
 import { DeploymentView } from './DeploymentView';
 import { HOME } from './model';
 import { PerformanceView } from './PerformanceView';
@@ -19,7 +20,7 @@ import './infrastructure.css';
 const views = [['', 'Topology'], ['streaming', 'Streaming'], ['performance', 'Pipeline and performance'], ['deployment', 'Deployment']] as const;
 
 export function InfrastructureCenter() {
-  const from = (useLocation().state as { from?: unknown } | null)?.from;
+  const { state } = useLocation();
   const [paused, setPaused] = useState(false);
   const { topology, error: topologyError } = useTopology();
   const { status, error, updatedAt, changes, latest, fetching, stale, refresh } = useStatus(paused);
@@ -29,7 +30,7 @@ export function InfrastructureCenter() {
   return (
     <div className="net inv ml infra">
       <div className="page-intro">
-        <div>{typeof from === 'string' && !from.startsWith(HOME) && <BackLink fallback="/" />}<h1>Infrastructure Monitoring</h1><p>The deployed services, how they are connected, and what each one last reported.</p></div>
+        <div>{!readOrigin(state)?.from.startsWith(HOME) && <BackLink />}<h1>Infrastructure Monitoring</h1><p>The deployed services, how they are connected, and what each one last reported.</p></div>
         <div className="overview-controls">
           <Badge tone={mode[1]}>{mode[0]}</Badge>
           <span className="refresh-clock" data-updated={updatedAt}>{updatedAt ? `Updated ${formatClock(updatedAt)} UTC` : 'No data yet'}</span>
@@ -42,7 +43,7 @@ export function InfrastructureCenter() {
       {problem && <p className="overview-error" role="alert"><AlertCircle size={16} aria-hidden="true" />{problem}{status && ' The last answer stays visible.'}</p>}
       {stale && <p className="infra-stale" role="status">The last answer is more than {STALE_SECONDS} seconds old, so no service is shown as healthy.</p>}
       <nav className="net-modes aud-nav ml-nav" aria-label="Infrastructure views">
-        {views.map(([path, label]) => <NavLink key={path} to={`${HOME}${path && `/${path}`}`} end={!path}>{label}</NavLink>)}
+        {views.map(([path, label]) => <NavLink key={path} to={`${HOME}${path && `/${path}`}`} end={!path} state={state}>{label}</NavLink>)}
       </nav>
       {!topology ? (!topologyError && <div className="panel net-loading"><LoadingState label="Loading infrastructure topology" lines={5} /></div>) : (
         <Routes>

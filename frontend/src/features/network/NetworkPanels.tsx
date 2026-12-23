@@ -3,8 +3,10 @@ import { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { AuditLink } from '../../components/AuditLink';
-import { Badge, CopyHash, SeverityBadge } from '../../components/Monitor';
+import { CopyHash, SeverityBadge } from '../../components/Monitor';
 import { exactTime, formatAmount, formatCount, formatScore, operationLabels } from '../../lib/format';
+import { eventPath, here, runPath } from '../../lib/navigation';
+import { AuditBadge } from '../investigation/parts';
 import { labApi } from '../lab/api';
 import { useLabResource } from '../lab/useLab';
 import { readNetwork } from './api';
@@ -121,15 +123,17 @@ export function WalletPanel({ address, snapshot, select }: PanelProps & { addres
 
       {view.events.length > 0 && <><h3>Recent matching operations</h3>
         <EventList events={view.events} snapshot={snapshot} select={select} /></>}
-      <Link className="button" state={{ from: `${location.pathname}${location.search}` }}
+      <Link className="button" state={here(location)}
         to={`/investigation?wallet=${address}`}>Investigate this wallet’s transactions</Link>
-      {configured && <Link className="button" to={`/transaction-lab?wallet=${address}`}>Open in Transaction Lab</Link>}
+      {configured && <Link className="button" state={here(location)} to={`/transaction-lab?wallet=${address}`}>Open in Transaction Lab</Link>}
     </>
   );
 }
 
 export function EventPanel({ event, snapshot, select, notice }: PanelProps & { event: NetworkEvent; notice?: string }) {
   const location = useLocation();
+  // Runs of the legacy dashboard are listed, but the Lab does not hold them.
+  const inLab = snapshot.runs.some(({ run_id, kind }) => run_id === event.run_id && kind !== 'dashboard');
   const address = (value: string) => (
     <span className="net-party"><button type="button" onClick={() => select(value)}>{nameOf(value, snapshot.entities)}</button>
       <CopyHash value={value} label="party address" /></span>
@@ -149,7 +153,8 @@ export function EventPanel({ event, snapshot, select, notice }: PanelProps & { e
         <Row label="Block">{formatCount(event.block_number)}</Row>
         <Row label="Block time">{exactTime(event.block_timestamp)}</Row>
         <Row label="Chain status">Canonical · revision {event.revision}</Row>
-        {event.run_id && <Row label="Run"><CopyHash value={event.run_id} label="run identifier" /></Row>}
+        {event.run_id && <Row label="Run"><CopyHash value={event.run_id} label="run identifier" />
+          {inLab && <> <Link className="net-link" state={here(location)} to={runPath(event.run_id, { tx: event.tx_hash })}>Open in the Lab</Link></>}</Row>}
       </dl>
       <h3>Model prediction</h3>
       {event.risk_score === null ? <p className="net-note">Awaiting a prediction. This is not a normal result.</p> : (
@@ -162,14 +167,13 @@ export function EventPanel({ event, snapshot, select, notice }: PanelProps & { e
       <h3>Alert and audit proof</h3>
       <dl>
         <Row label="Alert">{event.alert_id ? <CopyHash value={event.alert_id} label="alert identifier" /> : event.severity === 'NORMAL' ? 'None for a normal score' : 'Not recorded'}</Row>
-        <Row label="Proof">{event.anchor_orphaned_at ? <Badge tone="elevated">Anchor orphaned</Badge>
-          : event.proof_status ? <Badge tone={event.proof_status === 'CONFIRMED' ? 'normal' : event.proof_status === 'FAILED' ? 'critical' : 'muted'}>{event.proof_status.toLowerCase()}</Badge>
+        <Row label="Proof">{event.proof_status ? <AuditBadge status={event.anchor_orphaned_at ? 'ANCHOR_ORPHANED' : event.proof_status} />
             : event.severity === 'CRITICAL' ? 'Not requested yet' : 'Critical alerts only'}</Row>
         {event.anchor_tx_hash && <Row label="Anchor"><CopyHash value={event.anchor_tx_hash} label="anchor transaction hash" />
           {event.anchor_block !== null && <small> block {event.anchor_block}</small>}</Row>}
       </dl>
-      <Link className="button" state={{ from: `${location.pathname}${location.search}` }}
-        to={`/investigation/${encodeURIComponent(event.event_id)}?revision=${event.revision}`}>Investigate transaction</Link>
+      <Link className="button" state={here(location)}
+        to={eventPath(event.event_id, event.revision)}>Investigate transaction</Link>
       {event.alert_id && event.proof_status && <AuditLink alertId={event.alert_id} />}
     </>
   );

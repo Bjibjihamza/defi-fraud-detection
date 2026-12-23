@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Badge } from '../../components/Monitor';
 import { exactTime } from '../../lib/format';
+import { here } from '../../lib/navigation';
 import type { ObservedState, Status, Topology } from './api';
 import { stateLabels, stateTones } from './model';
 
@@ -21,7 +22,6 @@ export const Time = ({ value, none = 'None recorded' }: { value: string | null |
 
 /** Opens another workspace, with a way back to this page. */
 export function Go({ to, children, className = 'button' }: { to: string; children: ReactNode; className?: string }) {
-  const { pathname, search } = useLocation();
-  return <Link className={className} to={to} state={{ from: `${pathname}${search}` }}>{children}</Link>;
+  const location = useLocation();
+  return <Link className={className} to={to} state={here(location)}>{children}</Link>;
 }
-export const eventPath = (id: string) => `/investigation/${encodeURIComponent(id)}`;

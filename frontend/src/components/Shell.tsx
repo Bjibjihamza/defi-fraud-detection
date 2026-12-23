@@ -1,6 +1,6 @@
 import { Box, ChevronRight, Menu, Shield, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom';
 import { destinations, unknownPage } from '../routes';
 
 const nested = ['/investigation', '/blockchain-audit', '/ml-data-quality', '/infrastructure']; // Destinations with their own sub-pages.
@@ -38,6 +38,9 @@ function Sidebar({ onSelect }: { onSelect?: () => void }) {
 
 export function Shell() {
   const location = useLocation();
+  const navigation = useNavigationType();
+  const main = useRef<HTMLElement>(null);
+  const previous = useRef(location.pathname);
   const dialog = useRef<HTMLDialogElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const title = destinations.find(({ path }) => path === (location.pathname.replace(/\/$/, '') || '/')
@@ -48,6 +51,15 @@ export function Shell() {
     document.title = `${title} · DeFi Sentinel`;
     dialog.current?.close();
   }, [location.pathname, title]);
+
+  useEffect(() => {
+    if (previous.current === location.pathname) return;
+    previous.current = location.pathname;
+    // A new page starts at its top, for the eye and for the keyboard. Going back keeps the browser's position.
+    if (navigation === 'POP') return;
+    main.current?.focus({ preventScroll: true });
+    if (!location.hash) window.scrollTo(0, 0);
+  }, [location, navigation]);
 
   useEffect(() => {
     const desktop = window.matchMedia('(min-width: 821px)');
@@ -94,7 +106,7 @@ export function Shell() {
           </div>
           <span className="topbar-environment"><Box size={15} aria-hidden="true" /> Local deployment</span>
         </header>
-        <main id="main-content" tabIndex={-1} className="content-wrap"><Outlet /></main>
+        <main ref={main} id="main-content" tabIndex={-1} className="content-wrap"><Outlet /></main>
       </div>
     </div>
   );

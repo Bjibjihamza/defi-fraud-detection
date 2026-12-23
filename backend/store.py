@@ -65,6 +65,8 @@ def snapshot():
     with database() as db, db.transaction():
         db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         db.execute("SET LOCAL statement_timeout = '3s'")
+        # Compiling these small queries takes far longer than running them.
+        db.execute("SET LOCAL jit = off")
         yield db
 
 

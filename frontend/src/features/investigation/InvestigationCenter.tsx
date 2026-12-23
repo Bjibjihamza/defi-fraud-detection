@@ -5,7 +5,7 @@ import { useLabResource } from '../lab/useLab';
 import { investigationApi } from './api';
 import { Details } from './Details';
 import { RecordsWorkspace } from './Records';
-import { eventPath } from './parts';
+import { eventPath } from '../../lib/navigation';
 import '../network/network.css';
 import './investigation.css';
 

@@ -1,6 +1,8 @@
 import { AlertTriangle, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { eventPath } from '../../lib/navigation';
 import { AuditLink } from '../../components/AuditLink';
+import type { ReactNode } from 'react';
 import type { Alert, Page, Proof, Transaction } from '../../api/types';
 import { Badge, CopyHash, DataSection, EmptyState, Panel, SeverityBadge } from '../../components/Monitor';
 import { formatAmount, formatCount, formatScore, formatUtc, operationLabels } from '../../lib/format';
@@ -10,14 +12,18 @@ const operationIcons = { PAYMENT: ArrowLeftRight, LOAN_ISSUED: ArrowUpRight, LOA
 
 function Investigate({ event, revision, section }: { event: string; revision: number; section?: string }) {
   return <Link className="record-link" state={{ from: '/' }}
-    to={`/investigation/${encodeURIComponent(event)}?revision=${revision}${section ? `&section=${section}` : ''}`}>Investigate</Link>;
+    to={eventPath(event, revision, section)}>Investigate</Link>;
+}
+
+export function Open({ to, children }: { to: string; children: ReactNode }) {
+  return <Link className="panel-link" to={to} state={{ from: '/' }}>{children}</Link>;
 }
 
 export function RecentTransactions({ resource, decimals }: {
   resource: Resource<Page<Transaction>>; decimals?: number;
 }) {
   return (
-    <Panel id="transactions-title" title="Recent transactions" subtitle="Latest canonical DeFi events">
+    <Panel id="transactions-title" title="Recent transactions" subtitle="Latest canonical DeFi events" action={<Open to="/investigation">All transactions</Open>}>
       <DataSection resource={resource} label="recent transactions">
         {({ items }) => !items.length ? <EmptyState>No canonical transactions were found.</EmptyState> : (
           <div className="table-scroll" tabIndex={0} role="region" aria-label="Recent transaction table">
@@ -59,7 +65,7 @@ export function RecentTransactions({ resource, decimals }: {
 
 export function RecentAlerts({ resource }: { resource: Resource<Page<Alert>> }) {
   return (
-    <Panel id="alerts-title" title="Recent alerts" subtitle="Experimental anomaly indicators">
+    <Panel id="alerts-title" title="Recent alerts" subtitle="Experimental anomaly indicators" action={<Open to="/investigation?view=alerts">All alerts</Open>}>
       <DataSection resource={resource} label="recent alerts">
         {({ items }) => !items.length ? <EmptyState>No active alerts were found.</EmptyState> : (
           <ul className="alert-list">
@@ -88,7 +94,7 @@ export function RecentAlerts({ resource }: { resource: Resource<Page<Alert>> }) 
 
 export function RecentProofs({ resource }: { resource: Resource<Page<Proof>> }) {
   return (
-    <Panel id="proofs-title" title="Confirmed audit proofs" subtitle="Original and anchoring transactions">
+    <Panel id="proofs-title" title="Confirmed audit proofs" subtitle="Original and anchoring transactions" action={<Open to="/blockchain-audit/proofs">All proofs</Open>}>
       <DataSection resource={resource} label="confirmed audit proofs">
         {({ items }) => {
           const canonical = items.filter((proof) => proof.canonical && !proof.anchor_orphaned_at);
@@ -108,7 +114,7 @@ export function RecentProofs({ resource }: { resource: Resource<Page<Proof>> }) 
                         <CopyHash value={proof.anchor_tx_hash} label="anchoring transaction hash" />
                         <span className="table-meta">Block {formatCount(proof.anchor_block)}</span>
                       </td>
-                      <td><Badge tone="chain" dot={false}><ShieldCheck size={14} />Confirmed</Badge>
+                      <td><Badge tone="chain" dot={false}><ShieldCheck size={14} />Anchor confirmed</Badge>
                         <AuditLink alertId={proof.alert_id} className="record-link">Open proof</AuditLink></td>
                     </tr>
                   ))}

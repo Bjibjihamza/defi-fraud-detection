@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { CopyHash, EmptyState, LoadingState, Panel } from '../../components/Monitor';
-import { proofPath } from '../../components/AuditLink';
+import { proofPath } from '../../lib/navigation';
 import { exactTime, formatCount, formatDuration } from '../../lib/format';
 import { useLabResource } from '../lab/useLab';
 import { auditApi } from './api';

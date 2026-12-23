@@ -1,8 +1,10 @@
 import { AlertCircle, Pause, Play, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { BackLink } from '../../components/BackLink';
 import { Badge, CopyHash, EmptyState, LoadingState, SeverityBadge } from '../../components/Monitor';
 import { formatAmount, formatClock, formatCount, formatScore, formatUtc, operationLabels } from '../../lib/format';
+import { useUrlParams } from '../../lib/navigation';
+import { AUDIT } from '../investigation/model';
 import { LOADED_EVENTS, toQuery } from './filters';
 import { MAX_DRAWN_EVENTS, OPERATIONS, RISKS, aggregate, buildGraph, countRisks, nameOf, relationId, sum } from './model';
 import type { Changes, Mode } from './model';
@@ -39,7 +41,7 @@ function Legend() {
 }
 
 export function LiveNetwork() {
-  const [params, setParams] = useSearchParams();
+  const [params, change] = useUrlParams();
   const [paused, setPaused] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [focus, setFocus] = useState(true);
@@ -49,12 +51,6 @@ export function LiveNetwork() {
   const mode: Mode = params.get('mode') === 'individual' ? 'individual' : 'aggregated';
   const selected = params.get('focus') ?? '';
 
-  const change = useCallback((update: (next: URLSearchParams) => void) => {
-    // The router's updater sees the last rendered URL, so quick changes would undo each other.
-    const next = new URLSearchParams(window.location.search);
-    update(next);
-    setParams(next, { replace: true });
-  }, [setParams]);
   const select = useCallback((id: string) => change((next) => { if (id) next.set('focus', id); else next.delete('focus'); }), [change]);
 
   useEffect(() => {
@@ -87,7 +83,7 @@ export function LiveNetwork() {
   return (
     <div className="net">
       <div className="page-intro">
-        <div><h1>Live Transaction Network</h1><p>Follow real DUSD movements between wallets and the lending protocol.</p></div>
+        <div><BackLink /><h1>Live Transaction Network</h1><p>Follow real DUSD movements between wallets and the lending protocol.</p></div>
         <div className="overview-controls">
           <Badge tone={snapshot || !error ? status[1] : 'critical'}>{snapshot || !error ? status[0] : 'Unavailable'}</Badge>
           <span className="refresh-clock" data-updated={updatedAt}>{updatedAt ? `Updated ${formatClock(updatedAt)} UTC` : 'No data yet'}</span>
@@ -166,7 +162,7 @@ export function LiveNetwork() {
                   <td className="font-mono">{formatAmount(item.amount_raw, snapshot.token_decimals)}</td>
                   <td>{item.risk_score === null ? '—' : formatScore(item.risk_score)}</td>
                   <td><SeverityBadge severity={item.severity} /></td>
-                  <td>{item.proof_status?.toLowerCase() ?? '—'}</td>
+                  <td>{item.anchor_orphaned_at ? AUDIT.ANCHOR_ORPHANED : item.proof_status ? AUDIT[item.proof_status] : '—'}</td>
                   <td>{formatUtc(item.block_timestamp)}</td>
                   <td><CopyHash value={item.tx_hash} label="listed transaction hash" /></td>
                 </tr>

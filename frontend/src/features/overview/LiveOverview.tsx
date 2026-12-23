@@ -5,19 +5,19 @@ import { Badge, DataSection, Panel } from '../../components/Monitor';
 import type { Tone } from '../../components/Monitor';
 import { formatClock, formatCount } from '../../lib/format';
 import { ActivityChart, SeverityChart } from './Charts';
-import { RecentAlerts, RecentProofs, RecentTransactions } from './Records';
+import { Open, RecentAlerts, RecentProofs, RecentTransactions } from './Records';
 import { REFRESH_SECONDS, useOverview } from './useOverview';
 import type { Resource } from '../../api/client';
 
 const metricsCards: { key: 'transactions' | 'predictions' | 'alerts' | 'confirmed_proofs'; label: string;
-  icon: LucideIcon; tone: Tone; context: (metrics: Metrics) => string }[] = [
-  { key: 'transactions', label: 'Canonical transactions', icon: Layers3, tone: 'chain',
+  icon: LucideIcon; tone: Tone; to: string; context: (metrics: Metrics) => string }[] = [
+  { key: 'transactions', label: 'Canonical transactions', icon: Layers3, tone: 'chain', to: '/investigation',
     context: (m) => `${formatCount(m.operations.PAYMENT ?? 0)} payments` },
-  { key: 'predictions', label: 'Predictions', icon: Cpu, tone: 'chain',
+  { key: 'predictions', label: 'Predictions', icon: Cpu, tone: 'chain', to: '/ml-data-quality/shift',
     context: (m) => `${formatCount(m.severities.NORMAL ?? 0)} normal scores` },
-  { key: 'alerts', label: 'Active alerts', icon: AlertTriangle, tone: 'elevated',
+  { key: 'alerts', label: 'Active alerts', icon: AlertTriangle, tone: 'elevated', to: '/investigation?view=alerts',
     context: (m) => `${formatCount(m.severities.CRITICAL ?? 0)} critical predictions` },
-  { key: 'confirmed_proofs', label: 'Confirmed proofs', icon: ShieldCheck, tone: 'normal',
+  { key: 'confirmed_proofs', label: 'Confirmed anchors', icon: ShieldCheck, tone: 'chain', to: '/blockchain-audit/proofs',
     context: (m) => `${formatCount(m.audit_retries_pending)} audit retries pending` },
 ];
 
@@ -25,14 +25,15 @@ const serviceLabels: Record<string, string> = {
   api: 'Monitoring API', postgres: 'PostgreSQL', kafka: 'Apache Kafka',
   anvil: 'Anvil RPC', simulation_runner: 'Simulation runner',
 };
+const serviceNode = (key: string) => `/infrastructure?focus=${key.replace('_', '-')}`;
 
 function MetricCards({ resource }: { resource: Resource<Metrics> }) {
   return (
     <div className="metrics-grid" aria-label="Pipeline totals">
-      {metricsCards.map(({ key, label, icon: Icon, tone, context }) => (
+      {metricsCards.map(({ key, label, icon: Icon, tone, to, context }) => (
         <div className="panel metric-card" key={key} data-metric={key}>
           <div className="metric-label">
-            <span>{label}</span>
+            <Open to={to}>{label}</Open>
             <span className={`metric-icon tone-${tone}`}><Icon size={17} strokeWidth={1.8} aria-hidden="true" /></span>
           </div>
           <div className="metric-value">
@@ -55,7 +56,7 @@ function SystemHealth({ resource, metrics }: { resource: Resource<Health>; metri
 
   return (
     <Panel id="infrastructure-title" title="Infrastructure status"
-      subtitle="Live dependencies and pipeline position"
+      subtitle="Which dependencies answer the API. This is not Docker health."
       action={resource.data && (
         <Badge tone={resource.error ? 'muted' : resource.data.status === 'UP' ? 'normal' : 'elevated'}>
           {resource.error ? 'Last result' : `${reachability}/${Object.keys(resource.data.services).length} reachable`}
@@ -71,14 +72,14 @@ function SystemHealth({ resource, metrics }: { resource: Resource<Health>; metri
           return (
             <>
               <dl className="health-details">
-                <div><dt>Anvil head</dt><dd>{formatCount(health.latest_block)}</dd></div>
+                <div><dt>Latest block</dt><dd>{formatCount(health.latest_block)}</dd></div>
                 <div><dt>Published block</dt><dd>{formatCount(metrics?.checkpoint?.published_block)}</dd></div>
-                <div><dt>Kafka lag</dt><dd>{formatCount(lag)}</dd></div>
+                <div><dt><Open to="/infrastructure/streaming">Kafka lag</Open></dt><dd>{formatCount(lag)}</dd></div>
               </dl>
               <ul className="health-list">
                 {Object.entries(health.services).map(([key, service]) => (
                   <li key={key}>
-                    <span>{serviceLabels[key] ?? key}</span>
+                    <Open to={serviceNode(key)}>{serviceLabels[key] ?? key}</Open>
                     {service.detail && <small>{service.detail}</small>}
                     <Badge tone={service.status === 'UP' ? 'normal' : service.status === 'STALE' ? 'elevated' : 'critical'}>
                       {{ UP: 'Reachable', STALE: 'Stale', UNAVAILABLE: 'Unavailable' }[service.status]}
@@ -86,6 +87,7 @@ function SystemHealth({ resource, metrics }: { resource: Resource<Health>; metri
                   </li>
                 ))}
               </ul>
+              <p className="health-more"><Open to="/infrastructure">Open infrastructure monitoring</Open></p>
             </>
           );
         }}
@@ -130,7 +132,7 @@ export function LiveOverview() {
             ? <Badge tone="elevated">Health unavailable</Badge>
             : health.data
               ? <Badge tone={health.data.status === 'UP' ? 'normal' : 'elevated'}>
-                  {health.data.status === 'UP' ? 'Dependencies healthy' : 'Degraded'}
+                  {health.data.status === 'UP' ? 'Dependencies reachable' : 'Degraded'}
                 </Badge>
               : <Badge tone="muted">Checking dependencies</Badge>}
         </div>

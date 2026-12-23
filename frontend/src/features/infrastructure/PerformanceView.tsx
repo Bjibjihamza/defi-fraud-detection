@@ -5,7 +5,8 @@ import { Table } from '../ml/parts';
 import { infrastructureApi } from './api';
 import type { Performance, StageId, Timing } from './api';
 import { formatMs, stages } from './model';
-import { Go, Time, eventPath } from './parts';
+import { eventPath } from '../../lib/navigation';
+import { Go, Time } from './parts';
 import type { View } from './parts';
 
 const branches = [['NORMAL', 'Prediction only'], ['ELEVATED', 'Prediction and alert'], ['CRITICAL', 'Prediction, alert and audit proof']] as const;

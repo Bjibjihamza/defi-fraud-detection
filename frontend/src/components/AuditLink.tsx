@@ -1,10 +1,8 @@
 import { Link, useLocation } from 'react-router-dom';
+import { here, proofPath } from '../lib/navigation';
 
-export const proofPath = (alertId: string) => `/blockchain-audit/proofs/${alertId}`;
-
-export function AuditLink({ alertId, className = 'button', children = 'Open audit proof' }: {
-  alertId: string; className?: string; children?: string;
+export function AuditLink({ alertId, className = 'button', children = 'Open audit proof', from }: {
+  alertId: string; className?: string; children?: string; from?: string;
 }) {
-  const location = useLocation();
-  return <Link className={className} to={proofPath(alertId)} state={{ from: `${location.pathname}${location.search}` }}>{children}</Link>;
+  return <Link className={className} to={proofPath(alertId)} state={here(useLocation(), from)}>{children}</Link>;
 }

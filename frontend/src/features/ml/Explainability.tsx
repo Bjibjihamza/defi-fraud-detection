@@ -1,10 +1,12 @@
+import { useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { monitoringApi } from '../../api/client';
 import { DataSection, EmptyState, Panel, SeverityBadge } from '../../components/Monitor';
 import { useUrlFilters } from '../../components/SortableTable';
 import { exactTime, formatCount, formatScore, formatUtc, operationLabels } from '../../lib/format';
 import { FEATURE_GROUPS } from '../investigation/model';
-import { eventPath, here } from '../investigation/parts';
+import { eventPath, here } from '../../lib/navigation';
+import { investigationApi } from '../investigation/api';
 import { useLabResource } from '../lab/useLab';
 import { Attribution } from './Attribution';
 import { LIVE, STATIC, mlApi } from './api';
@@ -68,19 +70,28 @@ function Individual({ data }: { data: Data }) {
   const location = useLocation();
   const [params, change] = useUrlFilters();
   const alerts = useLabResource(monitoringApi.alerts, LIVE);
+  const wanted = params.get('event');
+  const listed = !wanted || !alerts.data || alerts.data.items.some(({ event_id }) => event_id === wanted);
+  // A linked event need not be among the recent alerts. Showing another one instead would be wrong.
+  const read = useMemo(() => wanted && !listed && /^[1-9]\d{0,18}:0x[0-9a-f]{64}:\d{1,10}$/.test(wanted)
+    ? (signal: AbortSignal) => investigationApi.detail(wanted, null, signal) : null, [wanted, listed]);
+  const linked = useLabResource(read, STATIC);
   return (
     <Panel id="ml-individual" title="One event" subtitle="Exact Shapley values for the raw output of the frozen forest">
       <DataSection resource={alerts} label="recent alerts">{({ items }) => {
-        const selected = items.find(({ event_id }) => event_id === params.get('event')) ?? items[0];
+        const event = linked.data?.transaction;
+        const selected = wanted ? items.find(({ event_id }) => event_id === wanted) ?? event : items[0];
         if (!data.attribution) return <EmptyState>No event explanation was built with this report.</EmptyState>;
+        if (wanted && !selected) return <EmptyState>{!read ? 'This link does not contain a valid event identifier.' : linked.error ?? 'Loading the linked event'}</EmptyState>;
         if (!selected) return <EmptyState>No alert is available to explain.</EmptyState>;
         return (
           <div className="ml-columns ml-inner">
             <ul className="ml-events" aria-label="Recent alerts">{items.map((item) => (
               <li key={item.alert_id}><button type="button" aria-pressed={item === selected} onClick={() => change((next) => { next.set('event', item.event_id); })}>
-                <span>{operationLabels[item.operation]}<small>{formatUtc(item.raised_at)}</small></span><b>{formatScore(item.risk_score)}</b><SeverityBadge severity={item.severity} /></button></li>
+                <span>{operationLabels[item.operation]}<small>{formatUtc(item.raised_at)} UTC</small></span><b>{formatScore(item.risk_score)}</b><SeverityBadge severity={item.severity} /></button></li>
             ))}</ul>
-            <div><Attribution eventId={selected.event_id} operation={selected.operation} />
+            <div>{selected === event && <p className="inv-body ml-linked">Linked event: {operationLabels[event.operation]}, {formatUtc(event.block_timestamp)} UTC block time. It is not one of the recent alerts.</p>}
+              <Attribution eventId={selected.event_id} operation={selected.operation} />
               <p className="inv-body"><Link className="net-link" to={eventPath(selected.event_id, selected.revision, 'features')} state={here(location)}>Open this event in the Investigation Center</Link></p></div>
           </div>
         );

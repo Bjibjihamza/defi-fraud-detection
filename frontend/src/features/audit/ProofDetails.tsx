@@ -5,7 +5,8 @@ import type { Resource } from '../../api/client';
 import { BackLink } from '../../components/BackLink';
 import { Badge, CopyHash, EmptyState, LoadingState, Panel, SeverityBadge } from '../../components/Monitor';
 import { exactTime, formatAmount, formatCount, formatDuration, formatScore, operationLabels } from '../../lib/format';
-import { Party, Row, eventPath, here } from '../investigation/parts';
+import { eventGraphPath, eventPath, here, integrityPath } from '../../lib/navigation';
+import { Party, Row } from '../investigation/parts';
 import { useLabResource } from '../lab/useLab';
 import { auditApi, useDigest, useEvidence, useVerification } from './api';
 import type { LiveProof, ProofDetail, Verification } from './api';
@@ -68,7 +69,7 @@ function Event({ detail }: { detail: ProofDetail }) {
         <p className="net-note">An experimental anomaly alert, not proof of fraud. The anchored proof does not show that the prediction was right.</p>
         <div className="inv-actions">
           <Link className="button" state={here(location)} to={eventPath(transaction.event_id, transaction.revision, 'audit')}>Investigate transaction</Link>
-          {proof.canonical && <Link className="button" to={`/transaction-network?mode=individual&tx=${transaction.tx_hash}&focus=${encodeURIComponent(transaction.event_id)}`}>Show in graph</Link>}
+          {proof.canonical && <Link className="button" state={here(location)} to={eventGraphPath(transaction.event_id)}>Show in graph</Link>}
         </div>
       </div>
     </Panel>
@@ -114,6 +115,7 @@ function EvidencePanel({ detail, chain, verification }: {
   detail: ProofDetail; chain: Resource<LiveProof>; verification: ReturnType<typeof useVerification>;
 }) {
   const { proof, evidence } = detail;
+  const location = useLocation();
   const { bytes, error, reload } = useEvidence(evidence.available ? proof.alert_id : null);
   const calculated = useDigest(bytes);
   const text = bytes ? editableText(bytes) : null;
@@ -121,7 +123,7 @@ function EvidencePanel({ detail, chain, verification }: {
   const anchored = chain.data?.registry?.digest;
   return (
     <Panel id="aud-evidence" className="inv-wide" title="Original evidence" subtitle={evidence.size === null ? 'No stored evidence file' : `${formatCount(evidence.size)} bytes, stored off-chain and never changed by this page`}
-      action={<Link className="button" to={`/blockchain-audit/lab?alert=${proof.alert_id}`}>Try to tamper with a copy</Link>}>
+      action={<Link className="button" state={here(location)} to={integrityPath(proof.alert_id)}>Try to tamper with a copy</Link>}>
       <div className="inv-body aud-evidence">
         <div>
           {!evidence.available ? <EmptyState>{evidence.recorded_at ? 'The recorded evidence file cannot be read.' : 'The evidence has not been prepared yet.'}</EmptyState>

@@ -24,7 +24,7 @@ Both → enricher (11 features) → `transactions.enriched` → ML worker → `a
 | `machine_learning/` | Dataset generation, comparative study, `predict.py`; `report.py` and `explain.py` build the dashboard report |
 | `audit/` | Evidence encoding, anchoring, verifier |
 | `backend/` | FastAPI: `api.py`, `store.py`, `simulations.py`, `network.py` (graph), `investigation.py`, `audit_explorer.py` (proofs, evidence bytes), `ml_quality.py` (evaluation report, live quality and shift), `topology.py` (declared connections) and `infrastructure.py` (service states, durations); Transaction Lab: `lab_*.py` |
-| `frontend/src/` | React app: `routes.ts`, `features/overview`, `features/lab`, `features/network` (D3 in `graph.ts`, pure logic in `model.ts`), `features/investigation`, `features/audit` (byte and digest logic in `integrity.ts`), `features/ml` (charts in `charts.tsx`, pure logic in `model.ts`), `features/infrastructure` (positions and routes in `layout.ts`, D3 in `graph.ts`), shared `components/` (`Monitor`, `SortableTable`, `Lifecycle`) |
+| `frontend/src/` | React app: `routes.ts`, `features/overview`, `features/lab`, `features/network` (D3 in `graph.ts`, pure logic in `model.ts`), `features/investigation`, `features/audit` (byte and digest logic in `integrity.ts`), `features/ml` (charts in `charts.tsx`, pure logic in `model.ts`), `features/infrastructure` (positions and routes in `layout.ts`, D3 in `graph.ts`), shared `components/` (`Monitor`, `SortableTable`, `Lifecycle`), `lib/navigation.ts` (all links between workspaces) |
 | `dashboard/` | Legacy Streamlit; keep it until its replacement is accepted |
 | `database/migrations/` | Additive SQL, applied by the init services |
 | `infrastructure/` | Compose overlays per phase, Dockerfiles, Nginx config, `describe_deployment.py` |
@@ -63,7 +63,7 @@ docker run --rm --network none -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTEC
 | `test_phase6`, `test_phase63`, `test_phase64`, `test_phase65`, `test_phase67_db` | Need PostgreSQL: run `tests/exercise_phase63_db.sh`, which uses a disposable copy. The active server refuses them. |
 | `test_database_policy` | Host Python: `python3 -m unittest tests.test_database_policy` |
 
-**These submit real transactions to the persistent local chain, so ask first:** `verify_phase6 --launch`, `verify_phase62`, `browse_phase6 --launch`, `browse_phase62 --launch`, `browse_phase63 --launch`, and any POST to `/simulations` or `/lab/runs`. `exercise_phase62_revert.sh` uses a disposable chain; run it without other heavy jobs.
+**These submit real transactions to the persistent local chain, so ask first:** `verify_phase6 --launch`, `verify_phase62`, `browse_phase6 --launch`, `browse_phase62 --launch`, `browse_phase63 --launch`, `browse_phase68 --launch`, and any POST to `/simulations` or `/lab/runs`. `exercise_phase62_revert.sh` uses a disposable chain; run it without other heavy jobs.
 
 Browser tests need Playwright 1.66.1 in a throwaway virtual environment, not the host Python. Run live suites one at a time: the Lab accepts a single active job. In mobile checks compare `scrollWidth` with the fixed viewport width, because `innerWidth` grows with overflow.
 
@@ -91,6 +91,10 @@ Browser tests need Playwright 1.66.1 in a throwaway virtual environment, not the
 - After changing a Compose file run `python3 infrastructure/describe_deployment.py`. A new service or connection also needs an entry in `backend/topology.py` and in both layouts of `layout.ts`; `test_phase67` compares them.
 - Infrastructure views have no Docker access and no controls. A service is healthy only after a successful check, a missing value is unavailable, and only a changed stored record may animate the graph. Read Kafka through metadata only: never consume, commit or create a group.
 - `tests/reconcile_phase67.py` compares the infrastructure API with Docker, the Kafka tools and `psql` from the host.
+- Build links to events, proofs, runs and wallets with `frontend/src/lib/navigation.ts`, and change URL filters with its `useUrlParams`, so that every “Back” link keeps working.
+- API reads go through `store.snapshot()`: read-only, 3 s limit, JIT off. Keep JIT off, because compiling once caused timeouts.
+- Overview says “reachable”, Infrastructure says “healthy”, proofs say “Anchor confirmed”. Only a fresh check may say “Verified”.
+- `tests/reconcile_phase68.py` records and compares fingerprints of every row, evidence file, offset and model file. Record one before any approved live submission.
 - Transaction network edges follow the money: payment sender → recipient, loan platform → borrower, repayment borrower → platform. Do not count `Transfer` logs or audit anchors.
 - Reuse existing modules, avoid new dependencies, and add a new migration rather than editing an applied one.
 - New API routes also need entries in `infrastructure/sentinel.nginx.conf` and the `frontend/vite.config.ts` proxy; both are allowlists. New migrations need an entry in the image's `.dockerignore`.
@@ -98,7 +102,7 @@ Browser tests need Playwright 1.66.1 in a throwaway virtual environment, not the
 ## Known limitations
 
 - Synthetic holdout recall is 32.12% (elevated) and 18.14% (critical). Live events are unlabeled.
-- Training data has no anomalous repayments and live repayment timing differs, so every live repayment observed so far is flagged (33 of 33 on 2026-12-22). Treat this as distribution shift.
+- Training data has no anomalous repayments and live repayment timing differs, so every live repayment observed so far is flagged (34 of 34 on 2026-12-23). Treat this as distribution shift.
 - The raw critical cutoff for repayments is only 0.092 (payments 0.832), so small differences in timing are enough for a critical score.
 - Events scored after the last report build have no explanation until it is rebuilt.
 - Worker images may lag `simulator/local_chain.py` and `audit/verifier.py`. Compare behaviour before rebuilding; restart only affected services with `up -d --no-deps --wait <service>`.
@@ -113,5 +117,5 @@ In reports, separate implemented, tested, independently verified, incomplete and
 
 ## Roadmap
 
-Check `git log` and `git status` for current state.
+Check `git log` and `git status` for current state. The demonstration guide and the open work for phases 7 and 8 are in the README, Phase 6.8.
 6.1 frontend foundation · 6.2 Transaction Lab · 6.3 D3 transaction network · 6.4 investigation · 6.5 audit and integrity lab · 6.6 ML evaluation and data quality · 6.7 infrastructure digital twin · 6.8 frontend integration · 7 public testnet (only on explicit request) · 8 final validation

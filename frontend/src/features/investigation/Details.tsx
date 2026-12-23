@@ -7,6 +7,7 @@ import { BackLink } from '../../components/BackLink';
 import { Lifecycle } from '../../components/Lifecycle';
 import type { StageId } from '../../components/Lifecycle';
 import { exactTime, formatAmount, formatCount, formatDuration, formatScore, formatUtc, operationLabels } from '../../lib/format';
+import { eventGraphPath, eventPath, explanationPath, here, integrityPath, runPath, walletGraphPath } from '../../lib/navigation';
 import { useLabResource } from '../lab/useLab';
 import { Attribution } from '../ml/Attribution';
 import { HOME as ML } from '../ml/model';
@@ -14,7 +15,7 @@ import '../ml/ml.css';
 import { investigationApi } from './api';
 import type { Execution, InvestigationDetail, PriorEvent } from './api';
 import { FEATURE_COUNT, FEATURE_GROUPS, OPERATION_NOUNS, count, formatSeconds, readFeature } from './model';
-import { AuditBadge, Party, Row, ScoreScale, eventPath, here, nameOf } from './parts';
+import { AuditBadge, Party, Row, ScoreScale, nameOf } from './parts';
 
 const sections = {
   overview: 'Overview', features: 'Model inputs', history: 'Wallet history', audit: 'Alert and proof', technical: 'Technical details',
@@ -54,7 +55,7 @@ function Assessment({ detail }: { detail: InvestigationDetail }) {
           </>
         )}
         {transaction.operation === 'LOAN_REPAID' && <p className="inv-caution">All 33 live repayments recorded by 22 December 2026 were flagged. Live repayment timing differs from the training data, which contains no anomalous repayments. Treat repayment alerts with particular caution. <Link to={`${ML}/shift#ml-repayments`} state={here(location)}>See the live differences</Link></p>}
-        <p className="net-note ml-doc-links"><Link to={ML} state={here(location)}>Model documentation</Link> · <Link to={`${ML}#ml-calibration`} state={here(location)}>How the score is calibrated</Link></p>
+        <p className="net-note ml-doc-links">{prediction && transaction.canonical && !prediction.retracted_at && <><Link to={eventPath(transaction.event_id, transaction.revision, 'features')} state={location.state}>Inputs and contributions</Link> · </>}<Link to={ML} state={here(location)}>Model documentation</Link> · <Link to={`${ML}#ml-calibration`} state={here(location)}>How the score is calibrated</Link></p>
       </div>
     </Panel>
   );
@@ -110,8 +111,9 @@ function Contributions({ detail }: { detail: InvestigationDetail }) {
   if (!prediction || !transaction.canonical || prediction.retracted_at) return null;
   return (
     <Panel id="inv-contributions" title="Contributions to the raw model output" subtitle="Compared with normal validation events of the same operation"
-      action={<Link className="net-link" to={`${ML}/explainability#ml-attribution-method`} state={here(location)}>Method</Link>}>
+      action={<Link className="net-link" to={`${explanationPath(transaction.event_id)}#ml-attribution-method`} state={here(location)}>Method</Link>}>
       <Attribution eventId={transaction.event_id} operation={transaction.operation} />
+      <p className="inv-body"><Link className="net-link" to={`${explanationPath(transaction.event_id)}#ml-individual`} state={here(location)}>Compare with the model-wide importance</Link></p>
     </Panel>
   );
 }
@@ -192,7 +194,7 @@ function WalletHistory({ detail }: { detail: InvestigationDetail }) {
     <div className="inv-grid">
       <Panel id="inv-history" className="inv-wide" title={`${nameOf(history.wallet, labels)} before this event`}
         subtitle={`Only events before block ${transaction.block_number}, log ${transaction.log_index}. Later activity and current balances are excluded.`}
-        action={<Link className="button" to={`/transaction-network?wallet=${history.wallet}&focus=${history.wallet}`}>Current wallet state in the graph</Link>}>
+        action={<Link className="button" to={walletGraphPath(history.wallet)} state={here(location)}>Current wallet state in the graph</Link>}>
         <div className="inv-body">
           {!history.total && <p className="net-note">No earlier activity was recorded for this wallet.</p>}
           {history.same_operation.length > 0 && <><h3>{operationLabels[transaction.operation]} amounts</h3><AmountHistory detail={detail} events={history.same_operation} /></>}
@@ -222,7 +224,8 @@ function WalletHistory({ detail }: { detail: InvestigationDetail }) {
           <tbody>{history.recent.map((item) => (
             <tr key={item.event_id}><td>{formatUtc(item.block_timestamp)}</td><td>{operationLabels[item.operation]}</td>
               <td>{nameOf(item.source, labels)} → {nameOf(item.target, labels)}</td><td>{formatAmount(item.amount_raw, decimals)}</td>
-              <td><Link className="record-link" state={location.state ?? here(location)} to={`/investigation/${encodeURIComponent(item.event_id)}`}>Open</Link></td></tr>
+              <td><Link className="record-link" state={location.state ?? here(location)} to={eventPath(item.event_id)}
+                aria-label={`Open ${operationLabels[item.operation].toLowerCase()} of ${formatUtc(item.block_timestamp)} UTC`}>Open</Link></td></tr>
           ))}</tbody></table></div>
       </Panel>}
       {history.loans.length > 0 && <Panel id="inv-loans" title="Loans at that moment" subtitle={history.loans_issued > history.loans.length ? `${history.loans.length} of ${history.loans_issued}, active first` : 'Rebuilt from earlier loan events'}>
@@ -236,6 +239,7 @@ function WalletHistory({ detail }: { detail: InvestigationDetail }) {
 }
 
 function Audit({ detail, execution }: Props) {
+  const location = useLocation();
   const { alert_id: alert, alert_raised_at: raised, prediction, proof } = detail;
   const registry = execution.data?.registry;
   const status = !proof ? 'NONE' : proof.anchor_orphaned_at ? 'ANCHOR_ORPHANED' : proof.status;
@@ -268,6 +272,7 @@ function Audit({ detail, execution }: Props) {
             <p className="net-note">The proof shows that the evidence was not changed after anchoring. It does not show that the prediction is correct.</p>
             <div className="inv-actions">
               <AuditLink alertId={proof.alert_id}>Verify evidence in Blockchain Audit</AuditLink>
+              {proof.status === 'CONFIRMED' && <Link className="button" to={integrityPath(proof.alert_id)} state={here(location)}>Open in Integrity Lab</Link>}
             </div></div>
         )}
       </Panel>
@@ -276,6 +281,7 @@ function Audit({ detail, execution }: Props) {
 }
 
 function Technical({ detail, execution }: Props) {
+  const location = useLocation();
   const { transaction, context, revisions, run } = detail;
   const receipt = execution.data?.receipt;
   return (
@@ -291,11 +297,11 @@ function Technical({ detail, execution }: Props) {
           <Row label="Block time">{exactTime(transaction.block_timestamp)}</Row>
           <Row label="Raw amount"><code>{transaction.amount_raw}</code></Row>
           {transaction.loan_id && <Row label="Loan">#{transaction.loan_id}{transaction.remaining_debt_raw && `, ${formatAmount(transaction.remaining_debt_raw, detail.token_decimals)} DUSD left`}</Row>}
-          <Row label="Run">{run ? <>{run.kind} <CopyHash value={run.run_id} label="run identifier" />{run.kind !== 'dashboard' && <> <Link className="record-link" to={`/transaction-lab?run=${run.run_id}`}>Open in the Lab</Link></>}</> : 'Not recorded. Command-line campaigns keep no run record.'}</Row>
+          <Row label="Run">{run ? <>{run.kind} <CopyHash value={run.run_id} label="run identifier" />{run.kind !== 'dashboard' && <> <Link className="record-link" to={runPath(run.run_id, { tx: transaction.tx_hash })} state={here(location)}>Open in the Lab</Link></>}</> : 'Not recorded. Command-line campaigns keep no run record.'}</Row>
           <Row label="Session">{context.session_id ? <><CopyHash value={context.session_id} label="session identifier" /> {context.device_id}{context.missing && ', arrived too late to be used'}</> : 'Not recorded'}</Row>
           <Row label="Revisions">{revisions.map((item) => (
             <span key={item.revision} className="inv-revision">{item.viewable && item.revision !== transaction.revision
-              ? <Link to={eventPath(transaction.event_id, item.revision, 'technical')}>Revision {item.revision}</Link> : `Revision ${item.revision}`}
+              ? <Link to={eventPath(transaction.event_id, item.revision, 'technical')} state={location.state}>Revision {item.revision}</Link> : `Revision ${item.revision}`}
               {item.canonical ? ' canonical' : ` historical${item.orphaned_at ? `, replaced ${exactTime(item.orphaned_at)}` : ''}`}</span>
           ))}</Row>
         </dl>
@@ -352,8 +358,6 @@ export function Details() {
     </div>
   );
   const { transaction, labels, token_decimals: decimals } = detail;
-  const graph = transaction.canonical
-    ? `/transaction-network?mode=individual&tx=${transaction.tx_hash}&focus=${encodeURIComponent(transaction.event_id)}` : null;
   return (
     <div className="net inv">
       {back}
@@ -368,8 +372,8 @@ export function Details() {
           <div><SeverityBadge severity={detail.prediction?.severity ?? null} />
             <ExecutionBadge execution={execution} canonical={transaction.canonical} />
             <Badge tone={transaction.canonical ? 'normal' : 'elevated'}>{transaction.canonical ? 'Canonical' : 'Historical'} · revision {transaction.revision}</Badge></div>
-          <div>{graph && <Link className="button" to={graph}>Show in graph</Link>}
-            <Link className="button" to={`/transaction-network?wallet=${transaction.actor}&focus=${transaction.actor}`}>Wallet in graph</Link></div>
+          <div>{transaction.canonical && <Link className="button" to={eventGraphPath(transaction.event_id)} state={here(location)}>Show in graph</Link>}
+            <Link className="button" to={walletGraphPath(transaction.actor)} state={here(location)}>Wallet in graph</Link></div>
         </div>
       </header>
       {error && <p className="resource-error" role="alert">{error} The page shows the last data received.</p>}

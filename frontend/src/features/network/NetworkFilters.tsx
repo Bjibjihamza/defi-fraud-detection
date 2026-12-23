@@ -80,7 +80,7 @@ export function NetworkFilters({ params, change, snapshot }: {
             <option value="">Any run</option>
             {run && !runs.some(({ run_id }) => run_id === run) && <option value={run}>{run.slice(0, 8)}</option>}
             {runs.map(({ run_id, kind, created_at, events }) => (
-              <option key={run_id} value={run_id}>{run_id.slice(0, 8)} · {kind} · {events} · {formatUtc(created_at)}</option>
+              <option key={run_id} value={run_id}>{run_id.slice(0, 8)} · {kind} · {events} · {formatUtc(created_at)} UTC</option>
             ))}
           </select>
         </label>
