@@ -19,13 +19,20 @@ from web3.exceptions import Web3Exception
 
 from audit.proof_generator import digest_hex
 from audit.verifier import verify_evidence_bytes
-from backend import investigation, lab_api, network, simulations, store
+from backend import (
+    audit_explorer,
+    investigation,
+    lab_api,
+    network,
+    simulations,
+    store,
+)
 from backend import schemas as api
+from backend.audit_explorer import MAX_EVIDENCE
 from ingestion.runtime import database, kafka_config, settings, topic
 from simulator.local_chain import RPC_URL, connect, identifier, load_deployment
 
 LOG = logging.getLogger(__name__)
-MAX_EVIDENCE = 64 * 1024
 MONITORED_GROUPS = {
     "enricher": (
         "phase3-enricher-v1",
@@ -55,6 +62,7 @@ app.add_middleware(
 app.include_router(lab_api.router)
 app.include_router(network.router)
 app.include_router(investigation.router)
+app.include_router(audit_explorer.router)
 
 
 @app.exception_handler(psycopg.Error)

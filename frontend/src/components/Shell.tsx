@@ -3,6 +3,8 @@ import { useEffect, useRef } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { destinations, unknownPage } from '../routes';
 
+const nested = ['/investigation', '/blockchain-audit']; // Destinations with their own sub-pages.
+
 function Sidebar({ onSelect }: { onSelect?: () => void }) {
   return (
     <div className="sidebar-content">
@@ -15,7 +17,7 @@ function Sidebar({ onSelect }: { onSelect?: () => void }) {
           <section key={group} aria-label={group}>
             <p className="nav-label">{group}</p>
             {destinations.filter((item) => item.group === group).map(({ path, title, icon: Icon }) => (
-              <NavLink key={path} to={path} end={path !== '/investigation'} onClick={onSelect} className="nav-item">
+              <NavLink key={path} to={path} end={!nested.includes(path)} onClick={onSelect} className="nav-item">
                 <Icon size={17} strokeWidth={1.7} aria-hidden="true" />
                 <span>{title}</span>
               </NavLink>
@@ -39,7 +41,7 @@ export function Shell() {
   const dialog = useRef<HTMLDialogElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const title = destinations.find(({ path }) => path === (location.pathname.replace(/\/$/, '') || '/')
-    || (path === '/investigation' && location.pathname.startsWith('/investigation/')))
+    || (nested.includes(path) && location.pathname.startsWith(`${path}/`)))
     ?.title ?? unknownPage.title;
 
   useEffect(() => {

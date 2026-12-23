@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { AuditLink } from '../../components/AuditLink';
 import { Lifecycle } from '../../components/Lifecycle';
 import { Badge, CopyHash, EmptyState, Panel, SeverityBadge } from '../../components/Monitor';
 import type { Tone } from '../../components/Monitor';
@@ -80,6 +81,7 @@ function Overview({ step, decimals }: { step: LabStep; decimals?: number }) {
             {step.proof?.anchor_block != null && <small>Block {step.proof.anchor_block}</small>}</dd></div>
           {step.proof?.submitted_at && <div><dt>Anchor submitted</dt><dd><time dateTime={step.proof.submitted_at}>{exactTime(step.proof.submitted_at)}</time></dd></div>}
         </dl>
+        {step.alert && step.proof && <AuditLink alertId={step.alert.alert_id} />}
       </div>
     </div>
   );

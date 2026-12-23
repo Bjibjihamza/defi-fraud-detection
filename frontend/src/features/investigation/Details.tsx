@@ -1,8 +1,9 @@
-import { ArrowLeft } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import type { Resource } from '../../api/client';
 import { Badge, CopyHash, EmptyState, LoadingState, Panel, SeverityBadge } from '../../components/Monitor';
+import { AuditLink } from '../../components/AuditLink';
+import { BackLink } from '../../components/BackLink';
 import { Lifecycle } from '../../components/Lifecycle';
 import type { StageId } from '../../components/Lifecycle';
 import { exactTime, formatAmount, formatCount, formatDuration, formatScore, formatUtc, operationLabels } from '../../lib/format';
@@ -248,8 +249,7 @@ function Audit({ detail, execution }: Props) {
           </dl>
             <p className="net-note">The proof shows that the evidence was not changed after anchoring. It does not show that the prediction is correct.</p>
             <div className="inv-actions">
-              <a className="button" href={`http://${window.location.hostname}:8501/audit`} target="_blank" rel="noreferrer">Verify an evidence file (Streamlit)</a>
-              <Link className="button" to={`/blockchain-audit?alert=${proof.alert_id}`}>Blockchain Audit (in development)</Link>
+              <AuditLink alertId={proof.alert_id}>Verify evidence in Blockchain Audit</AuditLink>
             </div></div>
         )}
       </Panel>
@@ -324,10 +324,7 @@ export function Details() {
   const readExecution = useMemo(() => valid ? (signal: AbortSignal) => investigationApi.execution(eventId, revision, signal) : null, [eventId, revision, valid]);
   const { data: detail, error } = useLabResource(readDetail, 10_000);
   const execution = useLabResource(readExecution, 15_000);
-  const state = location.state as { from?: unknown } | null;
-  const from = typeof state?.from === 'string' && /^\/(?!\/)/.test(state.from) ? state.from : '/investigation';
-  const origin = from === '/' ? 'Live Overview' : from.startsWith('/transaction-network') ? 'the graph' : from.startsWith('/transaction-lab') ? 'the Lab' : 'results';
-  const back = <Link className="inv-back" to={from}><ArrowLeft size={14} aria-hidden="true" /> Back to {origin}</Link>;
+  const back = <BackLink fallback="/investigation" />;
 
   if (!detail) return (
     <div className="net inv">{back}

@@ -23,8 +23,8 @@ Both → enricher (11 features) → `transactions.enriched` → ML worker → `a
 | `ingestion/`, `processing/` | Collector, producer, schemas, enricher, `feature_engineering.py`, inference worker |
 | `machine_learning/` | Dataset generation, comparative study, `predict.py` |
 | `audit/` | Evidence encoding, anchoring, verifier |
-| `backend/` | FastAPI: `api.py`, `store.py`, `simulations.py`, `network.py` (graph), `investigation.py`; Transaction Lab: `lab_*.py` |
-| `frontend/src/` | React app: `routes.ts`, `features/overview`, `features/lab`, `features/network` (D3 in `graph.ts`, pure logic in `model.ts`), `features/investigation`, `components/Monitor.tsx`, `components/Lifecycle.tsx` |
+| `backend/` | FastAPI: `api.py`, `store.py`, `simulations.py`, `network.py` (graph), `investigation.py`, `audit_explorer.py` (proofs, evidence bytes); Transaction Lab: `lab_*.py` |
+| `frontend/src/` | React app: `routes.ts`, `features/overview`, `features/lab`, `features/network` (D3 in `graph.ts`, pure logic in `model.ts`), `features/investigation`, `features/audit` (byte and digest logic in `integrity.ts`), shared `components/` (`Monitor`, `SortableTable`, `Lifecycle`) |
 | `dashboard/` | Legacy Streamlit; keep it until its replacement is accepted |
 | `database/migrations/` | Additive SQL, applied by the init services |
 | `infrastructure/` | Compose overlays per phase, Dockerfiles, Nginx config |
@@ -59,7 +59,7 @@ docker run --rm --network none -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTEC
 | `test_phase4` | `defi-fraud-ml:phase4` |
 | `test_phase5` | `defi-fraud-phase5:local` |
 | `test_phase62` | `defi-fraud-monitoring:phase6` |
-| `test_phase6`, `test_phase63`, `test_phase64` | Need PostgreSQL: run `tests/exercise_phase63_db.sh`, which uses a disposable copy. The active server refuses them. |
+| `test_phase6`, `test_phase63`, `test_phase64`, `test_phase65` | Need PostgreSQL: run `tests/exercise_phase63_db.sh`, which uses a disposable copy. The active server refuses them. |
 | `test_database_policy` | Host Python: `python3 -m unittest tests.test_database_policy` |
 
 **These submit real transactions to the persistent local chain, so ask first:** `verify_phase6 --launch`, `verify_phase62`, `browse_phase6 --launch`, `browse_phase62 --launch`, `browse_phase63 --launch`, and any POST to `/simulations` or `/lab/runs`. `exercise_phase62_revert.sh` uses a disposable chain; run it without other heavy jobs.
@@ -81,6 +81,8 @@ Browser tests need Playwright 1.66.1 in a throwaway virtual environment, not the
 - Tests open PostgreSQL only through `tests/database_access.py`: `disposable_database()` for writes, `read_only_database()` for live checks. Never bypass it, pipe a test into a live container, or mark the active server as disposable. `ingestion.runtime.database()` is writable and autocommits; misusing it once damaged live history (README, Phase 6.3).
 - Run live checks with `tests/verify_live.sh <service> <module>`; `audit-worker verify_integrity` checks every record and proof.
 - Investigation history uses only canonical events strictly before the selected one. Keep it that way, and keep unrecorded times unrecorded.
+- Evidence is hashed, uploaded and downloaded as exact bytes. Never parse and reserialize it first. Only `audit/verifier.py` decides a verification result, and a stored `CONFIRMED` status is not one.
+- The API reads evidence only by the alert ID of an existing proof, through a read-only mount of `data/evidence`. That folder also holds old test reports, which must stay unreachable.
 - Graph edges follow the money: payment sender → recipient, loan platform → borrower, repayment borrower → platform. Do not count `Transfer` logs or audit anchors.
 - Reuse existing modules, avoid new dependencies, and add a new migration rather than editing an applied one.
 - New API routes also need entries in `infrastructure/sentinel.nginx.conf` and the `frontend/vite.config.ts` proxy; both are allowlists. New migrations need an entry in the image's `.dockerignore`.
