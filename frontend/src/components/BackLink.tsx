@@ -6,6 +6,7 @@ const origins: [string, string][] = [
   ['/investigation/', 'the investigation'], ['/investigation', 'results'],
   ['/blockchain-audit/proofs/', 'the proof'], ['/blockchain-audit/proofs', 'proofs'],
   ['/blockchain-audit/lab', 'the Integrity Lab'], ['/blockchain-audit', 'Blockchain Audit'],
+  ['/ml-data-quality', 'the model documentation'],
 ];
 
 /** Returns to the page that linked here, including its filters. */

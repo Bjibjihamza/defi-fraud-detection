@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { destinations, unknownPage } from '../routes';
 
-const nested = ['/investigation', '/blockchain-audit']; // Destinations with their own sub-pages.
+const nested = ['/investigation', '/blockchain-audit', '/ml-data-quality']; // Destinations with their own sub-pages.
 
 function Sidebar({ onSelect }: { onSelect?: () => void }) {
   return (

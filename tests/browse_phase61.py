@@ -124,6 +124,10 @@ async def exercise(url, screenshot_dir):
                 await expect(
                     page.get_by_role("heading", name="Audit performance")
                 ).to_be_visible()
+            elif path == "/ml-data-quality":
+                await expect(
+                    page.get_by_role("heading", name="Deployed model")
+                ).to_be_visible()
             else:
                 await expect(
                     page.get_by_role("heading", name="In development")

@@ -12,6 +12,7 @@ COPY simulator/ simulator/
 COPY ingestion/ ingestion/
 COPY database/ database/
 COPY audit/ audit/
+COPY processing/feature_engineering.py processing/feature_engineering.py
 COPY backend/ backend/
 
 FROM base AS dashboard

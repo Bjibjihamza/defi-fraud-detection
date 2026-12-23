@@ -81,6 +81,14 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      # Aggregated results from machine_learning/build_report.sh. Optional: without them only
+      # the report endpoints answer 503, so a missing folder must not stop the API.
+      - type: bind
+        source: ./data/ml/phase6.6
+        target: /workspace/ml-report
+        read_only: true
+        bind:
+          create_host_path: true
     command: [python, -m, uvicorn, backend.api:app, --host, 0.0.0.0, --port, "8000"]
     depends_on:
       phase6-init:

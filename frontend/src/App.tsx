@@ -25,7 +25,11 @@ const BlockchainAudit = lazy(async () => ({
   default: (await import('./features/audit/AuditCenter')).AuditCenter,
 }));
 
-const implemented = ['/', '/transaction-lab', '/transaction-network', '/investigation', '/blockchain-audit'];
+const MlQuality = lazy(async () => ({
+  default: (await import('./features/ml/MlCenter')).MlCenter,
+}));
+
+const implemented = ['/', '/transaction-lab', '/transaction-network', '/investigation', '/blockchain-audit', '/ml-data-quality'];
 
 export function App() {
   return (
@@ -54,6 +58,11 @@ export function App() {
         <Route path="/blockchain-audit/*" element={
           <Suspense fallback={<LoadingState label="Loading Blockchain Audit" />}>
             <BlockchainAudit />
+          </Suspense>
+        } />
+        <Route path="/ml-data-quality/*" element={
+          <Suspense fallback={<LoadingState label="Loading Machine Learning & Data Quality" />}>
+            <MlQuality />
           </Suspense>
         } />
         {destinations.filter(({ path }) => !implemented.includes(path)).map((destination) => (

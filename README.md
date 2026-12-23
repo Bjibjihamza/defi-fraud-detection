@@ -705,7 +705,7 @@ The existing `/transactions` and `/alerts` routes are unchanged. They lack score
 ### What the page shows
 
 - **Score.** The percentage of normal synthetic validation events of the same operation that had a lower raw model output. It is not a probability of fraud. The interface rounds scores down to one decimal, so 98.97 reads 98.9 and never contradicts its elevated severity. The validation counts come from the frozen model's `metadata.json`, mounted read-only, and are shown only when its version equals the version that scored the event.
-- **Model inputs.** The 11 values stored with the prediction, unchanged. Zero, “No”, unavailable and unrecorded are shown differently. For unavailable numeric inputs, the frozen preprocessing uses the training median and a missing-value indicator. Per-event feature contributions are not available and are left to Phase 6.6.
+- **Model inputs.** The 11 values stored with the prediction, unchanged. Zero, “No”, unavailable and unrecorded are shown differently. For unavailable numeric inputs, the frozen preprocessing uses the training median; only the two averages also have a missing-value indicator. Contributions to the raw model output are described in Phase 6.6.
 - **Wallet history.** Only canonical events strictly before the selected position, as in the feature computation. Loans are rebuilt from earlier loan events. The page links separately to the current wallet state. A historical revision shows no history, because the chain before it may have changed.
 - **Lifecycle.** Only recorded wall-clock times. Submission and receipt times exist only for Lab operations; other events show “Not recorded”. Block time is excluded because the simulator controls it.
 - **Proof.** A confirmed proof shows that the evidence was not changed after anchoring. It does not show that the prediction is correct. The page links to the proof in Blockchain Audit, where the evidence can be verified.
@@ -808,3 +808,117 @@ python -m tests.browse_phase65            # read-only; needs Playwright; --only 
 - The Integrity Lab does not edit files that contain carriage returns or invalid UTF-8, because a text box would change them. It still verifies them.
 - The Integrity Lab's list shows the newest 100 confirmed proofs. Older ones open from the proof page.
 - The list query joins the full history before paging. It was not measured beyond 43 proofs.
+
+## Phase 6.6 — Machine Learning and Data Quality
+
+`/ml-data-quality` documents how the frozen model was built, how it performed on synthetic test data, and how live data differs. It is read-only: it trains nothing, changes no threshold and stores nothing.
+
+| URL | View |
+|---|---|
+| `/ml-data-quality` | Method, frozen model, preprocessing, calibration and the reason for selection |
+| `/ml-data-quality/evaluation` | Four candidates on the same test split, confusion matrix, PR and ROC curves, scores by class, threshold exploration, and the original experiment shown separately |
+| `/ml-data-quality/data-quality` | Datasets, checks with denominators and sources, missing values, leakage controls, timeliness, and the 11 inputs with their distributions |
+| `/ml-data-quality/shift` | Live events against normal synthetic validation events of the same operation, and the repayment limitation |
+| `/ml-data-quality/explainability` | Permutation importance, impurity importance, and exact contributions for one event |
+
+The Investigation Center links to these pages and shows the contributions of the selected event under “Model inputs”.
+
+### Report and live measurements
+
+Static results come from two files in `data/ml/phase6.6/`, built offline. `report.json` holds aggregates. `explanations.json` holds the contributions for each live prediction stored at build time.
+
+The builder checks the frozen checksums, reads the six datasets, scores the test splits again with the unchanged models, and stops without writing if a checksum, a count or a recorded metric differs. Phase 4 did not keep the raw test scores, so the curves come from this second scoring. It must reproduce every value in `results/metrics.json`.
+
+Each check says whether it was executed for the report, executed live, or is a recorded Phase 4 result. Only the point-in-time recomputation of the 37,000 synthetic feature vectors is recorded; it was not repeated.
+
+### Build the report on a fresh installation
+
+The report is optional for the rest of the application. Without it the API starts normally, the ML report routes answer HTTP 503 and their pages say that the report is unavailable. Live quality checks still work.
+
+1. Run the Phase 4 commands under [Generate, train and evaluate](#generate-train-and-evaluate), [the 43-record snapshot](#score-a-live-record-snapshot-without-joining-the-streaming-consumer-group) and [Phase 4 improvement study](#phase-4-improvement-study). They create `phase4-dataset`, `phase4-model`, `phase4-evaluation`, `phase4-live` and `phase4-study/{data,frozen,results,diagnostics}` under `data/ml/`. The snapshot step uses `--max-messages 43`; it ends after 15 seconds if fewer records exist. `phase4-model` and `phase4-study/frozen` are also what the ML worker and API need to start.
+2. Start PostgreSQL and the Phase 5 and 6 services, so that the `predictions` table exists. It may be empty.
+3. Build the report. The running API uses it on the next request.
+
+```bash
+machine_learning/build_report.sh   # 1 to 2 minutes; reads data/ml and PostgreSQL, fits nothing
+```
+
+The last line prints the build time and the number of event explanations. Two checks compare files that these commands do not create (a second generation of all files, and a checksum list of the original experiment). On a fresh installation they are listed as “not available” and never as passed.
+
+Repeat step 3 to explain newer events. A failed build leaves the previous report in place. The script stops if PostgreSQL cannot be read, rather than writing a report without explanations.
+
+### Report integrity
+
+The API reads the files on every request and reuses a parsed result only for identical bytes. File time and size are not used, because both can stay the same when a file is replaced. A report is refused with HTTP 503 when any of these fail:
+
+- its own SHA-256, and the SHA-256 of the mounted model metadata;
+- agreement with the frozen model: version, features, parameters, thresholds, calibration, and the checksums of the training and validation files;
+- agreement with itself: each rate follows from its confusion counts, and the threshold sweep matches the counts at 95 and 99;
+- the expected structure of every section;
+- for explanations, the SHA-256 recorded in the report.
+
+After an error the pages drop earlier report results instead of showing them. Responses carry `Cache-Control: no-store`. The checksums detect damage and mix-ups. They are not signatures: someone who can write to `data/ml` could build a consistent false report. `test_phase66_ml` detects that by scoring the test split itself.
+
+### API
+
+All routes accept only GET. No route takes a file path or returns a dataset record.
+
+| Route | Content |
+|---|---|
+| `/ml/model`, `/ml/datasets`, `/ml/explainability` | Report sections with build time and checksum |
+| `/ml/evaluation?scope=` | Results for `ALL` or one operation |
+| `/ml/features?name=` | Histograms and quantiles of one input, by split, operation and class |
+| `/ml/explanations/{event_id}` | Contributions, or `NOT_COMPUTED` unless the stored inputs, score, revision and model match exactly |
+| `/ml/coverage` | Build time, and how many current predictions have an explanation |
+| `/ml/quality`, `/ml/shift` | Measured from PostgreSQL on each request, in a read-only snapshot. Only `/ml/quality` works without the report |
+
+### Methods
+
+- **Difference between live and synthetic inputs.** The largest gap between the two cumulative distributions over shared bins, from 0 to 1. For yes or no inputs, the difference in the share of “Yes”. No significance is claimed.
+- **Permutation importance.** Mean loss of average precision over five shuffles of one input on the test split. Impurity importance comes from the training data and answers a different question.
+- **Contributions.** Exact Shapley values, described below.
+
+### Event explanations
+
+- **Explained output.** The raw Random Forest output `predict_proba[:, 1]`: the mean over 300 trees of the class-weighted share of anomalous training events in the leaf that the event reaches. It is not a probability of fraud. The 0–100 score is a later ranking of this output, so contributions do not add up to the score.
+- **Background population.** All normal events of the revised validation split (seed 81037) with the same operation: 1,735 payments, 273 loan originations and 870 repayments. These are the same events that calibrate the score. The baseline is their mean raw output: 0.477, 0.550 and 0.010. The operation type is equal in the event and the background, so it always contributes zero.
+- **Method.** Interventional Shapley values, computed exactly and without sampling. For a set *S* of inputs, *v(S)* is the mean output when the inputs in *S* come from the event and the others from each background event in turn. The contribution of an input is its average gain in *v* over all orders of adding the inputs. For one event, one background event and one leaf, let *a* be the number of inputs for which only the event satisfies the path, and *b* the number for which only the background event does. If the path can be satisfied at all, the leaf value is added to each of the first group with weight (*a*−1)! *b*! / (*a*+*b*)! and subtracted from each of the second with weight *a*! (*b*−1)! / (*a*+*b*)!. `machine_learning/explain.py` sums this over all leaves, trees and background events.
+- **Preprocessing.** The fitted preprocessing of the frozen pipeline is applied first. Scaled values, missing-value indicators and one-hot columns count as the original input they come from, so there are 11 contributions for 15 model columns.
+- **Validation.** The result was compared with the definition, evaluated by calling the model for all 2¹¹ = 2,048 input sets. On a small random forest with missing values and eight background events, the two agree to 10⁻¹². On the frozen forest, with one live event of each operation and six background events, the largest difference was 5.3 × 10⁻¹⁶. With the full background, baseline plus contributions equals the raw output for all 125 live predictions, with a largest difference of 1.9 × 10⁻¹⁵. The full background was not checked by brute force.
+- **Coverage.** The Explainability page and `/ml/coverage` show when the explanations were built, how many current predictions they cover, and when the first uncovered one was scored. An event is covered only if its stored inputs, score, revision and model version are exactly those explained. Every other event shows “Explanation unavailable”.
+
+### Verify
+
+```bash
+tests/verify_live.sh api verify_phase66   # API against plain SQL and files, read-only
+tests/exercise_phase66_fresh.sh           # fresh copy, disposable database, about 2 minutes
+python -m tests.browse_phase66            # read-only; needs Playwright; --only runs one part
+docker run --rm --network none -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTECODE=1 \
+  --entrypoint python defi-fraud-ml:phase4-study -m unittest tests.test_phase66_ml
+docker run --rm --network none -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTECODE=1 \
+  --entrypoint python defi-fraud-monitoring:phase6 -m unittest tests.test_phase66
+```
+
+`test_phase66_ml` scores the test split itself and derives the confusion counts, average precision, ROC area and every curve point without the report's code. It also contains both brute-force comparisons. `exercise_phase66_fresh.sh` copies the repository files and the retained Phase 4 outputs, and checks the API before the build, after it, and with a damaged report. It does not repeat the Phase 4 training.
+
+### Observed acceptance (23 December 2026)
+
+- **Metrics.** All reported values were reproduced. Random Forest, elevated: precision 70.96%, recall 32.12%, F1 0.442, false positive rate 4.62% (TN 4,235, FP 205, FN 1,059, TP 501). Critical: 85.76%, 18.14%, 0.299 and 1.06% (4,393, 47, 1,277, 283). Average precision 0.588, ROC area 0.749.
+- **Data.** 37,000 scored events in six splits match their manifests. No two splits share an event, wallet, contract, session or campaign seed. 46 regenerated files are byte-identical to the originals.
+- **Live records.** For 125 of 125 events, the features equal a recomputation from earlier events, and the frozen model reproduces the stored score. One event had no session context in time.
+- **Explanations.** 125 of 125 live predictions, with a largest additivity error of 1.9 × 10⁻¹⁵.
+- **Repayments.** 33 live repayments: 26 critical, 7 elevated, none normal. The median time since the previous operation is 60 s live and 450 s in the reference; the differences are 0.94 for this input and 0.96 for the number of operations in the last minute. A repayment is critical above a raw output of only 0.092, against 0.832 for a payment.
+- **Reference medians.** Phase 4 reported 526 s and this page reports 450 s. Both are correct medians of `time_since_last_tx`, for different synthetic splits. 526 s covers the 1,335 repayments of the revised **test** split. 450 s covers the 870 repayments of the revised **validation** split, which this page uses because it calibrates the score. All repayments in both splits are normal. The other splits range from 486 s (original training) to 615 s (original test), so 60 s live is far below all of them.
+- **Fresh installation.** Without a report, 8 core routes answered normally and 7 report routes answered 503. The build then worked from the documented files alone, and the running API used the new report without a restart.
+- **Latency** through Nginx, median (maximum) of 12 sequential requests on a busy machine: static routes 4 to 8 ms (17 ms), shift 43 ms (53 ms), quality 113 ms (195 ms).
+
+### Limitations
+
+- All performance results describe synthetic data. Live events have no reliable labels, so live accuracy, precision, recall and false positive rate cannot be measured.
+- No dataset contains an anomalous repayment. Recall for repayments has never been measured.
+- The live sample is small, and events of one wallet depend on each other. A difference may explain alerts, but does not prove that they are wrong.
+- No training event lacked `time_since_last_tx`, so the model has no missing-value indicator for it. It treats a wallet's first live operation as if the gap were the training median of 197 s.
+- The contributions replace inputs independently, so some compared combinations may not occur in practice. Events scored after the last report build have no explanation.
+- The fresh-installation rehearsal used copies of the retained Phase 4 outputs and a copy of the live database. It did not repeat the training or start a new chain.
+- The curves show up to 300 of the distinct scores per model. Average precision and ROC area use all of them.
+- Unavailable, damaged and empty states do not occur in the live data. They were tested with temporary files and changed browser responses.
