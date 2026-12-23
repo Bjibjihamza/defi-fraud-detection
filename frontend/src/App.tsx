@@ -29,7 +29,11 @@ const MlQuality = lazy(async () => ({
   default: (await import('./features/ml/MlCenter')).MlCenter,
 }));
 
-const implemented = ['/', '/transaction-lab', '/transaction-network', '/investigation', '/blockchain-audit', '/ml-data-quality'];
+const Infrastructure = lazy(async () => ({
+  default: (await import('./features/infrastructure/InfrastructureCenter')).InfrastructureCenter,
+}));
+
+const implemented = ['/', '/transaction-lab', '/transaction-network', '/investigation', '/blockchain-audit', '/ml-data-quality', '/infrastructure'];
 
 export function App() {
   return (
@@ -63,6 +67,11 @@ export function App() {
         <Route path="/ml-data-quality/*" element={
           <Suspense fallback={<LoadingState label="Loading Machine Learning & Data Quality" />}>
             <MlQuality />
+          </Suspense>
+        } />
+        <Route path="/infrastructure/*" element={
+          <Suspense fallback={<LoadingState label="Loading Infrastructure Monitoring" />}>
+            <Infrastructure />
           </Suspense>
         } />
         {destinations.filter(({ path }) => !implemented.includes(path)).map((destination) => (

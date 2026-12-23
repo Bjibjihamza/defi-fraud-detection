@@ -21,6 +21,7 @@ from audit.proof_generator import digest_hex
 from audit.verifier import verify_evidence_bytes
 from backend import (
     audit_explorer,
+    infrastructure,
     investigation,
     lab_api,
     ml_quality,
@@ -30,18 +31,11 @@ from backend import (
 )
 from backend import schemas as api
 from backend.audit_explorer import MAX_EVIDENCE
+from backend.topology import MONITORED_GROUPS
 from ingestion.runtime import database, kafka_config, settings, topic
 from simulator.local_chain import RPC_URL, connect, identifier, load_deployment
 
 LOG = logging.getLogger(__name__)
-MONITORED_GROUPS = {
-    "enricher": (
-        "phase3-enricher-v1",
-        ("transactions.onchain", "transactions.offchain"),
-    ),
-    "ml-worker": ("phase5-inference-v1", ("transactions.enriched",)),
-    "audit-worker": ("phase5-audit-v1", ("alerts.critical",)),
-}
 Limit = Annotated[int, Query(ge=1, le=100)]
 Offset = Annotated[int, Query(ge=0, le=1_000_000)]
 CanonicalFilter = Literal["canonical", "historical", "all"]
@@ -65,6 +59,7 @@ app.include_router(network.router)
 app.include_router(investigation.router)
 app.include_router(audit_explorer.router)
 app.include_router(ml_quality.router)
+app.include_router(infrastructure.router)
 
 
 @app.exception_handler(psycopg.Error)
