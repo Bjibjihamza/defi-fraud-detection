@@ -132,7 +132,12 @@ async def desktop(page, base, folder):
     await page.mouse.move(middle[0] + 45, middle[1] + 30, steps=6)
     await page.mouse.up()
     assert (await positions(page))[actor] != before, "drag"
-    await asyncio.sleep(3)  # Let the simulation cool down.
+    # A busy machine draws fewer frames, so wait for rest instead of a fixed time.
+    previous, deadline = None, time.monotonic() + 40
+    while (current := await positions(page)) != previous:
+        assert time.monotonic() < deadline, "the layout never came to rest"
+        previous = current
+        await asyncio.sleep(1)
 
     # Selecting and refreshing keep positions, a custom zoom and the selection.
     await page.get_by_role("button", name="Zoom in").click()

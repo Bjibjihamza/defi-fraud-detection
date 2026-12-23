@@ -1,6 +1,5 @@
 import { Maximize2, Minimize2, Minus, Plus, RotateCcw, Scan } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { EmptyState } from '../../components/Monitor';
 import { formatClock } from '../../lib/format';
 import { Segments } from '../ml/parts';
@@ -9,7 +8,8 @@ import { createGraph, shapes } from './graph';
 import { Inspector } from './Inspector';
 import { edgeLabels, shownState, stateLabels, trace } from './model';
 import type { Change, Trace } from './model';
-import { Go, StateBadge, eventPath } from './parts';
+import { eventPath, useUrlParams } from '../../lib/navigation';
+import { Go, StateBadge } from './parts';
 import type { View } from './parts';
 
 const traces: Record<Trace, string> = { direct: 'Direct', upstream: 'Upstream', downstream: 'Downstream' };
@@ -38,7 +38,7 @@ function Activity({ changes, watching }: { changes: Change[]; watching: boolean 
       <h2 id="infra-activity">Observed activity</h2>
       {changes.length === 0 ? <p className="net-note">{watching ? 'No new records or blocks since you opened this page.' : 'Updates are not running.'}</p> : (
         <ol aria-live="polite">{changes.map((change) => (
-          <li key={change.id}><time>{formatClock(change.seen)}</time><span>{change.text}</span>{change.event && <Go className="net-link" to={eventPath(change.event)}>Latest event</Go>}</li>
+          <li key={change.id}><time>{formatClock(change.seen)} UTC</time><span>{change.text}</span>{change.event && <Go className="net-link" to={eventPath(change.event)}>Latest event</Go>}</li>
         ))}</ol>
       )}
     </section>
@@ -47,18 +47,13 @@ function Activity({ changes, watching }: { changes: Change[]; watching: boolean 
 
 export function TopologyView({ view, changes, latest, paused }: { view: View; changes: Change[]; latest: Change[]; paused: boolean }) {
   const { topology, status, stale } = view;
-  const [params, setParams] = useSearchParams();
+  const [params, update] = useUrlParams();
   const [expanded, setExpanded] = useState(false);
   const selected = params.get('focus') ?? '';
   const mode: Trace = params.get('trace') === 'upstream' || params.get('trace') === 'downstream' ? params.get('trace') as Trace : 'direct';
   const svg = useRef<SVGSVGElement>(null);
   const graph = useRef<ReturnType<typeof createGraph> | null>(null);
-  const change = useCallback((key: string, value: string) => {
-    // The router's updater sees the last rendered URL, so quick changes would undo each other.
-    const next = new URLSearchParams(window.location.search);
-    if (value) next.set(key, value); else next.delete(key);
-    setParams(next, { replace: true });
-  }, [setParams]);
+  const change = useCallback((key: string, value: string) => update((next) => { if (value) next.set(key, value); else next.delete(key); }), [update]);
   const select = useCallback((id: string) => change('focus', id), [change]);
   const choose = useRef(select);
   choose.current = select;

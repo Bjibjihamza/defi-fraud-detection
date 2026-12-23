@@ -107,7 +107,7 @@ function Calibration({ data }: { data: ModelReport }) {
       </Table>
       <div className="inv-body ml-after">
         <p className="inv-caution">A repayment becomes critical at a raw output of only {calibration.LOAN_REPAID.critical.toFixed(3)}, against {calibration.PAYMENT.critical.toFixed(3)} for a payment. Training data has no anomalous repayments, so the forest gives normal repayments very low outputs and a small change is enough to reach the top of the ranking. <Link to={`${HOME}/shift#ml-repayments`}>See the effect on live repayments</Link></p>
-        <p className="net-note">With {calibration.LOAN_ISSUED.validation_normals} normal loan originations, one validation event moves that score by {(100 / calibration.LOAN_ISSUED.validation_normals).toFixed(2)} points.</p>
+        <p className="net-note">With {calibration.LOAN_ISSUED.validation_normals} normal loan issuances, one validation event moves that score by {(100 / calibration.LOAN_ISSUED.validation_normals).toFixed(2)} points.</p>
       </div>
     </Panel>
   );

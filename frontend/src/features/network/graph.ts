@@ -12,6 +12,8 @@ const SETTLE_TICKS = 260;
 const NARROW = 500;
 const CONTROLS = 46; // Height kept free for the button row above the graph.
 const risks = ['NORMAL', 'ELEVATED', 'CRITICAL', 'PENDING'];
+const ARROWS = [1, 2, 3, 4, 5, 6, 7]; // One per rounded line width.
+const arrowLength = (size: number) => 7 + size;
 
 /**
  * D3 owns everything inside the SVG; React only passes data in. One simulation lives as long
@@ -20,10 +22,12 @@ const risks = ['NORMAL', 'ELEVATED', 'CRITICAL', 'PENDING'];
 export function createGraph(svgElement: SVGSVGElement, onSelect: (id: string) => void) {
   const svg = select(svgElement);
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-  svg.append('defs').selectAll('marker').data(risks).join('marker')
-    .attr('id', (risk) => `arrow-${risk}`).attr('viewBox', '0 0 10 10').attr('refX', 8).attr('refY', 5)
-    .attr('markerWidth', 9).attr('markerHeight', 9).attr('markerUnits', 'userSpaceOnUse').attr('orient', 'auto')
-    .append('path').attr('d', 'M0,1L10,5L0,9Z').attr('class', (risk) => `net-arrow risk-${risk}`);
+  // The arrowhead grows with the line, so a thick edge still shows its direction.
+  svg.append('defs').selectAll('marker').data(risks.flatMap((risk) => ARROWS.map((size) => ({ risk, size })))).join('marker')
+    .attr('id', ({ risk, size }) => `arrow-${risk}-${size}`).attr('viewBox', '0 0 10 10').attr('refX', 0).attr('refY', 5)
+    .attr('markerWidth', ({ size }) => arrowLength(size)).attr('markerHeight', ({ size }) => 6 + 2 * size)
+    .attr('preserveAspectRatio', 'none').attr('markerUnits', 'userSpaceOnUse').attr('orient', 'auto')
+    .append('path').attr('d', 'M0,0L10,5L0,10Z').attr('class', ({ risk }) => `net-arrow risk-${risk}`);
   const viewport = svg.append('g').attr('class', 'net-viewport');
   const edgeLayer = viewport.append('g');
   const labelLayer = viewport.append('g').attr('aria-hidden', 'true');
@@ -90,7 +94,7 @@ export function createGraph(svgElement: SVGSVGElement, onSelect: (id: string) =>
   function place() {
     const paths = new Map(links.map((link) => {
       const [from, to] = [bodies.get(link.source)!, bodies.get(link.target)!];
-      return [link.id, curve(from, to, from.radius + 2, to.radius + 4, link.offset)];
+      return [link.id, curve(from, to, from.radius + 2, to.radius + 2 + arrowLength(Math.round(link.width)), link.offset)];
     }));
     edgeLayer.selectAll<SVGGElement, GraphLink>('.net-edge').selectAll<SVGPathElement, GraphLink>('path')
       .attr('d', (link) => paths.get(link.id)!.path);
@@ -142,7 +146,7 @@ export function createGraph(svgElement: SVGSVGElement, onSelect: (id: string) =>
     edges.select('title').text(({ description }) => description);
     edges.select('.net-hit');
     edges.select('.net-line').attr('stroke-width', ({ width: size }) => size)
-      .attr('marker-end', ({ risk }) => `url(#arrow-${risk})`);
+      .attr('marker-end', ({ risk, width: size }) => `url(#arrow-${risk}-${Math.round(size)})`);
 
     labelLayer.selectAll<SVGTextElement, GraphLink>('text').data(links.filter(({ label }) => label), ({ id }) => id)
       .join('text').attr('class', 'net-edge-label').text(({ label }) => narrow ? label.slice(label.lastIndexOf('×')) : label);

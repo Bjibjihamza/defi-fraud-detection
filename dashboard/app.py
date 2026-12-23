@@ -451,7 +451,7 @@ def alerts_content(metrics):
 
 @st.fragment(run_every="10s")
 def alerts_page():
-    render_page("Fraud Alerts", alerts_content)
+    render_page("Risk Alerts", alerts_content)
 
 
 def audit_content(_metrics):
@@ -659,7 +659,7 @@ navigation = st.navigation(
         ),
         st.Page(
             alerts_page,
-            title="Fraud Alerts",
+            title="Risk Alerts",
             icon=":material/notification_important:",
             url_path="alerts",
         ),

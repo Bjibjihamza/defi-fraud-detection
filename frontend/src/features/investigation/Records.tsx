@@ -8,6 +8,8 @@ import { Badge, CopyHash, EmptyState, LoadingState, SeverityBadge } from '../../
 import { Pager, SortableTable, useUrlFilters } from '../../components/SortableTable';
 import type { Change, Column } from '../../components/SortableTable';
 import { formatAmount, formatCount, formatUtc, operationLabels } from '../../lib/format';
+import { eventPath, here } from '../../lib/navigation';
+import { BackLink } from '../../components/BackLink';
 import { useLabResource } from '../lab/useLab';
 import { readNetwork } from '../network/api';
 import { OPERATIONS, RISKS } from '../network/model';
@@ -16,7 +18,7 @@ import { investigationApi, useRetained } from './api';
 import type { EventRecord, Records } from './api';
 import { AUDIT, FILTER_KEYS, PAGE_SIZE, SORTS, pageOf, sortOf, toQuery, viewOf } from './model';
 import type { Sort } from './model';
-import { AuditBadge, Party, ScoreBar, eventPath, here } from './parts';
+import { AuditBadge, Party, ScoreBar } from './parts';
 
 function Filters({ params, change }: { params: URLSearchParams; change: Change }) {
   // One tiny graph response already lists the recorded runs and configured labels.
@@ -75,7 +77,7 @@ function Filters({ params, change }: { params: URLSearchParams; change: Change }
           <select value={run} onChange={(event) => set('run', event.target.value)}>
             <option value="">Any run</option>
             {run && !runs.some(({ run_id }) => run_id === run) && <option value={run}>{run.slice(0, 8)}</option>}
-            {runs.map(({ run_id, kind, created_at, events }) => <option key={run_id} value={run_id}>{run_id.slice(0, 8)} · {kind} · {events} · {formatUtc(created_at)}</option>)}
+            {runs.map(({ run_id, kind, created_at, events }) => <option key={run_id} value={run_id}>{run_id.slice(0, 8)} · {kind} · {events} · {formatUtc(created_at)} UTC</option>)}
           </select>
         </label>
       </div>
@@ -150,7 +152,7 @@ export function RecordsWorkspace() {
   return (
     <div className="net inv">
       <div className="page-intro">
-        <div><h1>Investigation Center</h1><p>Examine recorded transactions, model inputs, alerts and proofs.</p></div>
+        <div><BackLink /><h1>Investigation Center</h1><p>Examine recorded transactions, model inputs, alerts and proofs.</p></div>
         <Badge tone={error || metrics.error ? 'elevated' : data ? 'normal' : 'muted'}>{error || metrics.error ? data ? 'Stale' : 'Unavailable' : data ? 'Live' : 'Connecting'}</Badge>
       </div>
       <dl className="panel net-stats inv-summary" aria-label="Recorded totals">

@@ -1,6 +1,7 @@
 import { Box } from 'lucide-react';
 import { useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { BackLink } from '../../components/BackLink';
+import { useUrlParams } from '../../lib/navigation';
 import { Badge, DataSection, EmptyState, Panel } from '../../components/Monitor';
 import { labApi } from './api';
 import { CampaignForm, ManualForm } from './LabForms';
@@ -12,7 +13,7 @@ import './lab.css';
 const runId = /^[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}$/;
 
 export function TransactionLab() {
-  const [params, setParams] = useSearchParams();
+  const [params, change] = useUrlParams();
   const walletData = useLabResource(labApi.wallets, 6000);
   const history = useLabResource(labApi.runs, 3000);
   const items = history.data?.items ?? [];
@@ -25,8 +26,12 @@ export function TransactionLab() {
   // Links from the network page may suggest a wallet. The forms accept configured wallets only.
   const suggested = params.get('wallet')?.toLowerCase() ?? '';
 
-  function open(id: string) {
-    setParams({ run: id }, { replace: true });
+  function open(id: string, step?: number) {
+    change((next) => {
+      for (const key of ['step', 'tx']) next.delete(key);
+      next.set('run', id);
+      if (step !== undefined) next.set('step', String(step));
+    });
   }
 
   const { submit, sending, error } = useLabSubmission((value) => open(value.run_id));
@@ -35,7 +40,7 @@ export function TransactionLab() {
   return (
     <div className="lab">
       <div className="page-intro">
-        <div><h1>DeFi Transaction Lab</h1><p>Submit test transactions and follow their path from Anvil to prediction and audit.</p></div>
+        <div><BackLink /><h1>DeFi Transaction Lab</h1><p>Submit test transactions and follow their path from Anvil to prediction and audit.</p></div>
         <span className="topbar-environment"><Box size={15} aria-hidden="true" />
           {walletData.data ? `Local Anvil · Chain ${walletData.data.chain_id}` : 'Local development'}
         </span>
@@ -51,12 +56,13 @@ export function TransactionLab() {
       <div className="lab-grid lab-campaign-grid">
         <CampaignForm blocked={blocked} submit={submit} />
         <DataSection resource={history} label="recent Lab runs">
-          {({ items: records }) => <RecentRuns items={records} selected={selected} setSelected={open} />}
+          {({ items: records }) => <RecentRuns items={records} selected={selected} setSelected={(id) => open(id)} />}
         </DataSection>
       </div>
       {read
         ? <DataSection resource={run} label="execution tracker">
-            {(record) => <RunTracker key={record.run_id} run={record} decimals={walletData.data?.token_decimals} />}
+            {(record) => <RunTracker run={record} decimals={walletData.data?.token_decimals}
+              step={params.get('step')} tx={params.get('tx')} setStep={(step) => open(record.run_id, step)} />}
           </DataSection>
         : <Panel id="lab-tracker" title="Execution tracker"
             action={selected && <Badge tone="elevated">Invalid run ID</Badge>}>

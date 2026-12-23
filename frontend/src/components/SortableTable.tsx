@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useUrlParams } from '../lib/navigation';
 
 export type Change = (update: (next: URLSearchParams) => void, keepPage?: boolean) => void;
 export type Direction = 'asc' | 'desc';
@@ -8,14 +8,11 @@ export interface Column<T, S extends string> { title: string; sort?: S; cell: (i
 
 /** Filters, order and page live in the URL. A new filter returns to the first page. */
 export function useUrlFilters(): [URLSearchParams, Change] {
-  const [params, setParams] = useSearchParams();
-  return [params, (update, keepPage = false) => {
-    // The router's updater sees the last rendered URL, so quick changes would undo each other.
-    const next = new URLSearchParams(window.location.search);
+  const [params, change] = useUrlParams();
+  return [params, (update, keepPage = false) => change((next) => {
     update(next);
     if (!keepPage) next.delete('page');
-    setParams(next, { replace: !keepPage });
-  }];
+  }, !keepPage)];
 }
 
 /** A server-sorted table that becomes labelled cards on small screens. */

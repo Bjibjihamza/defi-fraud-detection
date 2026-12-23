@@ -9,7 +9,7 @@ export const SORTS = {
 } as const;
 export type Sort = keyof typeof SORTS;
 export const AUDIT = {
-  CONFIRMED: 'Confirmed', PENDING: 'Pending', SUBMITTED: 'Submitted', FAILED: 'Failed',
+  CONFIRMED: 'Anchor confirmed', PENDING: 'Anchor pending', SUBMITTED: 'Anchor submitted', FAILED: 'Anchor failed',
   ANCHOR_ORPHANED: 'Anchor orphaned', NONE: 'No proof',
 } as const;
 export type AuditStatus = keyof typeof AUDIT;
@@ -63,7 +63,7 @@ export interface FeatureDefinition {
 
 const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 6 });
 const dusd = (value: number | boolean) => `${number.format(Number(value))} DUSD`;
-export const OPERATION_NOUNS = { PAYMENT: 'payment', LOAN_ISSUED: 'loan origination', LOAN_REPAID: 'repayment' } as const;
+export const OPERATION_NOUNS = { PAYMENT: 'payment', LOAN_ISSUED: 'loan issuance', LOAN_REPAID: 'repayment' } as const;
 export const count = (unit: string) => (value: number | boolean) => `${number.format(Number(value))} ${unit}${value === 1 ? '' : 's'}`;
 const yesNo = (value: number | boolean) => value ? 'Yes' : 'No';
 

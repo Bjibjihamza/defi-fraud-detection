@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import type { Location } from 'react-router-dom';
 import { Badge, CopyHash } from '../../components/Monitor';
 import type { Tone } from '../../components/Monitor';
 import { formatScore } from '../../lib/format';
@@ -63,7 +62,3 @@ export function ScoreScale({ score, elevated, critical }: { score: number; eleva
     </div>
   );
 }
-
-export const here = (location: Location) => ({ from: `${location.pathname}${location.search}` });
-export const eventPath = (id: string, revision: number, section?: string) =>
-  `/investigation/${encodeURIComponent(id)}?revision=${revision}${section ? `&section=${section}` : ''}`;

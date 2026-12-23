@@ -4,7 +4,6 @@
 .ml-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
 .ml-inner { padding: 4px 15px 0; align-items: center; }
 .ml-after { padding-top: 13px; }
-.ml .page-intro .inv-back { margin-bottom: 8px; }
 .ml .inv-caution a, .inv .inv-caution a { text-decoration: underline; text-underline-offset: 2px; }
 .ml p.inv-body a, .panel-header > .net-link { font-size: 12px; }
 .ml-links { display: flex; flex-wrap: wrap; gap: 9px; }
@@ -130,8 +129,10 @@
 @media (max-width: 1100px) { .ml-flow li:nth-child(even)::after { content: none !important; } .ml-columns { grid-template-columns: minmax(0, 1fr); } .ml-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ml-inner { gap: 16px; } }
 @media (max-width: 700px) {
   .ml-dimensions { columns: 1; }
-  .ml-nav { overflow-x: auto; }
-  .ml-nav a { flex: none; padding-inline: 11px; }
+  /* Two classes: these must win over .net-modes and .aud-nav whichever stylesheet loads last. */
+  .ml .ml-nav { overflow-x: auto; }
+  .ml .ml-nav a { flex: none; padding-inline: 11px; }
+  .ml .panel-header { flex-wrap: wrap; }
   .ml-flow { gap: 9px; }
   .ml-flow li:not(:last-child)::after { content: none; }
   .ml-controls > * { flex: 1 1 100%; }

@@ -52,9 +52,7 @@ export function ManualForm({ wallets, suggested, blocked, submit }: FormProps & 
               setOperation(event.target.value as Operation);
               setLoanId('');
             }}>
-              <option value="PAYMENT">Payment</option>
-              <option value="LOAN_ISSUED">Loan issuance</option>
-              <option value="LOAN_REPAID">Loan repayment</option>
+              {(Object.keys(operationLabels) as Operation[]).map((value) => <option key={value} value={value}>{operationLabels[value]}</option>)}
             </select>
           </label>
           <label>Signing wallet

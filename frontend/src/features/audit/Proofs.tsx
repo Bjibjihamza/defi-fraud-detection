@@ -2,13 +2,14 @@ import { FilterX } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { CopyHash, EmptyState, LoadingState, SeverityBadge } from '../../components/Monitor';
-import { proofPath } from '../../components/AuditLink';
+import { here, proofPath } from '../../lib/navigation';
+import { BackLink } from '../../components/BackLink';
 import { Pager, SortableTable, useUrlFilters } from '../../components/SortableTable';
 import type { Column } from '../../components/SortableTable';
 import { formatCount, formatUtc, operationLabels } from '../../lib/format';
 import { useRetained } from '../investigation/api';
 import { PAGE_SIZE, pageOf } from '../investigation/model';
-import { ScoreBar, here } from '../investigation/parts';
+import { ScoreBar } from '../investigation/parts';
 import { OPERATIONS } from '../network/model';
 import { TextFilter } from '../network/NetworkFilters';
 import { auditApi } from './api';
@@ -50,6 +51,7 @@ export function Proofs() {
   );
   return (
     <>
+      <BackLink />
       <section className="panel net-filters" aria-label="Proof filters">
         <div className="net-filter-grid">
           {text('alert', 'Alert ID')}{text('tx', 'DeFi transaction hash')}{text('anchor', 'Anchor transaction hash')}{text('digest', 'Evidence digest')}

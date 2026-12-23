@@ -1,7 +1,8 @@
 import { RotateCcw, ShieldCheck } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { proofPath } from '../../components/AuditLink';
+import { Link, useLocation } from 'react-router-dom';
+import { BackLink } from '../../components/BackLink';
+import { here, proofPath, useUrlParams } from '../../lib/navigation';
 import { EmptyState, LoadingState, Panel } from '../../components/Monitor';
 import { formatAmount, formatCount, formatScore, formatUtc, operationLabels } from '../../lib/format';
 import { useLabResource } from '../lab/useLab';
@@ -142,7 +143,8 @@ function Bench({ alertId, original }: { alertId: string; original: Bytes }) {
 }
 
 export function IntegrityLab() {
-  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const [params, change] = useUrlParams();
   const { data, error } = useLabResource(readProofs, 30_000);
   const wanted = params.get('alert') ?? '';
   const alertId = /^0x[0-9a-f]{64}$/.test(wanted) ? wanted : null;
@@ -150,15 +152,16 @@ export function IntegrityLab() {
   const known = data?.items.some((item) => item.alert_id === alertId);
   return (
     <>
+      <BackLink />
       <section className="panel aud-choose" aria-label="Proof selection">
         <label>Confirmed proof
-          <select value={alertId ?? ''} disabled={!data} onChange={(event) => setParams(event.target.value ? { alert: event.target.value } : {})}>
+          <select value={alertId ?? ''} disabled={!data} onChange={(event) => change((next) => { if (event.target.value) next.set('alert', event.target.value); else next.delete('alert'); }, false)}>
             <option value="">{data ? 'Select a proof' : error ? 'Proofs unavailable' : 'Loading proofs'}</option>
             {alertId && !known && <option value={alertId}>{alertId.slice(0, 12)}…</option>}
             {data?.items.map((item) => <option key={item.alert_id} value={item.alert_id}>
-              {operationLabels[item.operation]} · {formatAmount(item.amount_raw, data.token_decimals)} DUSD · score {formatScore(item.risk_score)} · {formatUtc(item.confirmed_at)} · {item.alert_id.slice(0, 10)}</option>)}
+              {operationLabels[item.operation]} · {formatAmount(item.amount_raw, data.token_decimals)} DUSD · score {formatScore(item.risk_score)} · {formatUtc(item.confirmed_at)} UTC · {item.alert_id.slice(0, 10)}</option>)}
           </select></label>
-        {alertId && <Link className="button" to={proofPath(alertId)} state={{ from: `/blockchain-audit/lab?alert=${alertId}` }}>Open proof details</Link>}
+        {alertId && <Link className="button" to={proofPath(alertId)} state={here(location)}>Open proof details</Link>}
         <p className="net-note">Experiments use a copy in this browser tab. Stored evidence, database records and the registry stay unchanged, and no transaction is sent.</p>
       </section>
       {error && !data && <p className="resource-error" role="alert">{error}</p>}

@@ -195,10 +195,27 @@ async def explainability(page, base, folder):
     await expect(page.locator(".ml-provenance")).to_contain_text(f"Report built {built}")
     alerts = (await api(page, base, "alerts?status=active&limit=6"))["items"]
     area = page.locator("section:has(#ml-individual)")
-    await area.get_by_role("list", name="Recent alerts").get_by_role("button").nth(1).click()
-    await contributions(area, await api(page, base, f"ml/explanations/{quote(alerts[1]['event_id'])}"))
+    # Alerts newer than the report have no explanation, and the page must say so.
+    found = [await api(page, base, f"ml/explanations/{quote(item['event_id'])}") for item in alerts]
+    buttons = area.get_by_role("list", name="Recent alerts").get_by_role("button")
+    for index, item in enumerate(found):
+        if item["state"] != "AVAILABLE":
+            await buttons.nth(index).click()
+            await expect(area).to_contain_text("Explanation unavailable")
+            await expect(area.locator("[data-contribution]")).to_have_count(0)
+    index = next(index for index, item in enumerate(found) if item["state"] == "AVAILABLE")
+    await buttons.nth(index).click()
+    await contributions(area, found[index])
     await fits(page, "explainability")
     await shot(page, folder, "explainability")
+
+
+async def explained(page, base, items):
+    """The newest event that is not newer than the report."""
+    for item in items:
+        if (await api(page, base, f"ml/explanations/{quote(item['event_id'])}"))["state"] == "AVAILABLE":
+            return item
+    raise AssertionError("No event has an explanation")
 
 
 async def contributions(area, found):
@@ -215,8 +232,8 @@ async def contributions(area, found):
 
 async def links(page, base, folder):
     """From a repayment investigation to the documentation and back."""
-    events = await api(page, base, "investigation/events?operation=LOAN_REPAID&severity=CRITICAL&limit=1")
-    event = events["items"][0]
+    events = await api(page, base, "investigation/events?operation=LOAN_REPAID&severity=CRITICAL&limit=20")
+    event = await explained(page, base, events["items"])
     address = f"/investigation/{quote(event['event_id'], safe='')}?revision={event['revision']}"
     await page.goto(base + address)
     for name, path, heading in (
