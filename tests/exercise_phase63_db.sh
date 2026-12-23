@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the database state tests (Phase 6 and 6.3) on a disposable copy of the database.
+# Run the database state tests (Phase 6 and 6.3 to 6.5) on a disposable copy of the database.
 # The live database is only read, by pg_dump. The copy has no network and lives in memory.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -20,6 +20,6 @@ before=$(dump "$copy" 'pg_dump --data-only -U postgres' | sha256sum)
 docker run --rm --network "container:$copy" -v "$PWD:/src:ro" -w /src \
   -e PYTHONDONTWRITEBYTECODE=1 \
   -e PGHOST=127.0.0.1 -e PGUSER=postgres -e PGDATABASE=postgres \
-  --entrypoint python defi-fraud-monitoring:phase6 -m unittest -v tests.test_phase63 tests.test_phase64 tests.test_phase6
+  --entrypoint python defi-fraud-monitoring:phase6 -m unittest -v tests.test_phase63 tests.test_phase64 tests.test_phase65 tests.test_phase6
 [ "$before" = "$(dump "$copy" 'pg_dump --data-only -U postgres' | sha256sum)" ]
 echo "Real tables of the copy are unchanged."

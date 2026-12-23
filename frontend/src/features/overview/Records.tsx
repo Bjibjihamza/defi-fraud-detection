@@ -1,5 +1,6 @@
 import { AlertTriangle, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { AuditLink } from '../../components/AuditLink';
 import type { Alert, Page, Proof, Transaction } from '../../api/types';
 import { Badge, CopyHash, DataSection, EmptyState, Panel, SeverityBadge } from '../../components/Monitor';
 import { formatAmount, formatCount, formatScore, formatUtc, operationLabels } from '../../lib/format';
@@ -107,7 +108,8 @@ export function RecentProofs({ resource }: { resource: Resource<Page<Proof>> }) 
                         <CopyHash value={proof.anchor_tx_hash} label="anchoring transaction hash" />
                         <span className="table-meta">Block {formatCount(proof.anchor_block)}</span>
                       </td>
-                      <td><Badge tone="chain" dot={false}><ShieldCheck size={14} />Confirmed</Badge></td>
+                      <td><Badge tone="chain" dot={false}><ShieldCheck size={14} />Confirmed</Badge>
+                        <AuditLink alertId={proof.alert_id} className="record-link">Open proof</AuditLink></td>
                     </tr>
                   ))}
                 </tbody>

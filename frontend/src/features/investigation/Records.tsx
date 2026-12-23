@@ -1,10 +1,12 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, FilterX } from 'lucide-react';
+import { FilterX } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { monitoringApi } from '../../api/client';
 import type { Operation } from '../../api/types';
 import { Badge, CopyHash, EmptyState, LoadingState, SeverityBadge } from '../../components/Monitor';
+import { Pager, SortableTable, useUrlFilters } from '../../components/SortableTable';
+import type { Change, Column } from '../../components/SortableTable';
 import { formatAmount, formatCount, formatUtc, operationLabels } from '../../lib/format';
 import { useLabResource } from '../lab/useLab';
 import { readNetwork } from '../network/api';
@@ -15,8 +17,6 @@ import type { EventRecord, Records } from './api';
 import { AUDIT, FILTER_KEYS, PAGE_SIZE, SORTS, pageOf, sortOf, toQuery, viewOf } from './model';
 import type { Sort } from './model';
 import { AuditBadge, Party, ScoreBar, eventPath, here } from './parts';
-
-type Change = (update: (next: URLSearchParams) => void, keepPage?: boolean) => void;
 
 function Filters({ params, change }: { params: URLSearchParams; change: Change }) {
   // One tiny graph response already lists the recorded runs and configured labels.
@@ -92,9 +92,7 @@ function Filters({ params, change }: { params: URLSearchParams; change: Change }
   );
 }
 
-interface Column { title: string; sort?: Sort; cell: (record: EventRecord) => ReactNode }
-
-function columns(view: string, data: Records, from: { from: string }): Column[] {
+function columns(view: string, data: Records, from: { from: string }): Column<EventRecord, Sort>[] {
   const time = (value: string | null) => value ? <time dateTime={value}>{formatUtc(value)}</time> : '—';
   const operation = { title: 'Operation', sort: 'operation' as const, cell: (item: EventRecord) => operationLabels[item.operation as Operation] };
   const hash = { title: 'Transaction', cell: (item: EventRecord) => <><CopyHash value={item.tx_hash} label="transaction hash" />
@@ -125,53 +123,18 @@ function columns(view: string, data: Records, from: { from: string }): Column[] 
 function Table({ data, params, change }: { data: Records; params: URLSearchParams; change: Change }) {
   const view = viewOf(params);
   const { sort, direction } = sortOf(params);
-  const shown = columns(view, data, here(useLocation()));
-  const order = (key: Sort) => change((next) => {
-    next.set('sort', key);
-    next.set('dir', key === sort && direction === 'desc' ? 'asc' : 'desc');
-  });
-  return (
-    <>
-      <div className="inv-sort">
-        <label>Sort by <select value={sort} onChange={(event) => change((next) => { next.set('sort', event.target.value); })}>
-          {shown.flatMap((column) => column.sort ? [<option key={column.sort} value={column.sort}>{SORTS[column.sort]}</option>] : [])}
-        </select></label>
-        <button type="button" className="button" onClick={() => order(sort)}>{direction === 'desc' ? 'Descending' : 'Ascending'}</button>
-      </div>
-      <div className="table-scroll" tabIndex={0} role="region" aria-label={view === 'alerts' ? 'Risk alerts' : 'All transactions'}>
-        <table className="data-table inv-table">
-          <thead><tr>{shown.map(({ title, sort: key }) => (
-            <th key={title} scope="col" aria-sort={key === sort ? direction === 'desc' ? 'descending' : 'ascending' : undefined}>
-              {key ? <button type="button" onClick={() => order(key)}>{title}
-                {key !== sort ? <ArrowUpDown size={11} aria-hidden="true" /> : direction === 'desc' ? <ArrowDown size={11} aria-hidden="true" /> : <ArrowUp size={11} aria-hidden="true" />}
-              </button> : title}
-            </th>
-          ))}</tr></thead>
-          <tbody>{data.items.map((item) => (
-            <tr key={`${item.event_id}:${item.revision}`} data-event={item.event_id}>
-              {shown.map(({ title, cell }) => <td key={title} data-label={title}><div>{cell(item)}</div></td>)}
-            </tr>
-          ))}</tbody>
-        </table>
-      </div>
-    </>
-  );
+  return <SortableTable label={view === 'alerts' ? 'Risk alerts' : 'All transactions'} items={data.items}
+    columns={columns(view, data, here(useLocation()))} names={SORTS} sort={sort} direction={direction} change={change}
+    rowKey={(item) => `${item.event_id}:${item.revision}`} rowId={(item) => item.event_id} />;
 }
 
 export function RecordsWorkspace() {
-  const [params, setParams] = useSearchParams();
+  const [params, change] = useUrlFilters();
   const view = viewOf(params);
   const query = toQuery(params);
   const read = useMemo(() => (signal: AbortSignal) => investigationApi.records(query, signal), [query]);
   const { data, error, loading } = useRetained(read, 10_000);
   const metrics = useLabResource(monitoringApi.metrics, 10_000);
-  const change: Change = (update, keepPage = false) => {
-    // The router's updater sees the last rendered URL, so quick changes would undo each other.
-    const next = new URLSearchParams(window.location.search);
-    update(next);
-    if (!keepPage) next.delete('page');
-    setParams(next, { replace: !keepPage });
-  };
   const page = pageOf(params);
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
   const totals = metrics.data;
@@ -212,11 +175,7 @@ export function RecordsWorkspace() {
             <p className="inv-count" role="status">{loading ? 'Loading' : `${formatCount(data.total)} matching ${view === 'alerts' ? 'alerts' : 'transactions'}`}</p>
             {data.items.length ? <Table data={data} params={params} change={change} />
               : <EmptyState>{data.total ? 'This page is past the last result.' : FILTER_KEYS.some((key) => params.has(key)) ? 'No records match these filters.' : 'No records have been collected yet.'}</EmptyState>}
-            <nav className="inv-pages" aria-label="Result pages">
-              <button type="button" className="button" disabled={page <= 1} onClick={() => change((next) => { next.set('page', String(Math.min(page - 1, pages))); }, true)}>Previous</button>
-              <span>Page {page} of {pages}</span>
-              <button type="button" className="button" disabled={page >= pages} onClick={() => change((next) => { next.set('page', String(page + 1)); }, true)}>Next</button>
-            </nav>
+            <Pager page={page} pages={pages} change={change} />
           </>
         )}
       </section>

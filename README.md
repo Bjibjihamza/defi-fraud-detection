@@ -708,7 +708,7 @@ The existing `/transactions` and `/alerts` routes are unchanged. They lack score
 - **Model inputs.** The 11 values stored with the prediction, unchanged. Zero, “No”, unavailable and unrecorded are shown differently. For unavailable numeric inputs, the frozen preprocessing uses the training median and a missing-value indicator. Per-event feature contributions are not available and are left to Phase 6.6.
 - **Wallet history.** Only canonical events strictly before the selected position, as in the feature computation. Loans are rebuilt from earlier loan events. The page links separately to the current wallet state. A historical revision shows no history, because the chain before it may have changed.
 - **Lifecycle.** Only recorded wall-clock times. Submission and receipt times exist only for Lab operations; other events show “Not recorded”. Block time is excluded because the simulator controls it.
-- **Proof.** A confirmed proof shows that the evidence was not changed after anchoring. It does not show that the prediction is correct. File verification stays in Streamlit until Phase 6.5.
+- **Proof.** A confirmed proof shows that the evidence was not changed after anchoring. It does not show that the prediction is correct. The page links to the proof in Blockchain Audit, where the evidence can be verified.
 
 ### Verify
 
@@ -734,4 +734,77 @@ The browser suite is sensitive to load. Run it when the machine is otherwise idl
 - Of the 43 critical alerts, 17 are loan originations and 26 are repayments. No live payment has been scored critical.
 - Command-line campaigns keep no run record, so their events cannot be found with the run filter.
 - The list query evaluates the full joined history before paging. It was not measured beyond 125 events.
-- No analyst decisions, per-event feature contributions or in-page evidence verification.
+- No analyst decisions or per-event feature contributions.
+
+## Phase 6.5 — Blockchain Audit and Integrity Lab
+
+`/blockchain-audit` lets anyone check stored evidence against the digest anchored in `AuditRegistry`, and see what happens when a copy is changed. It is read-only: it submits no transaction and stores no upload or result.
+
+| URL | View |
+|---|---|
+| `/blockchain-audit` | Stored totals, performance of confirmed anchors, and what a proof establishes |
+| `/blockchain-audit/proofs` | All proofs, with filters, sorting and pages held in the URL |
+| `/blockchain-audit/proofs/<alert_id>` | One proof: evidence, verification, original transaction, anchor transaction and lifecycle |
+| `/blockchain-audit/lab?alert=<alert_id>` | Integrity Lab: change a copy of the evidence and verify it |
+
+Live Overview, the graph, finished Lab operations and the Investigation Center link to the proof. The Streamlit verifier stays available until the final frontend acceptance.
+
+### Verification
+
+The page sends the exact bytes to `POST /proofs/{alert_id}/verify`, the Phase 5 verifier. The registry digest is read from the chain on every request.
+
+| Result | Meaning |
+|---|---|
+| Verified | The SHA-256 of the bytes equals the anchored digest, and the alert and event identities match |
+| Mismatch | The digest or an identity differs |
+| Pending | The proof is still queued, or its anchor lacks the required confirmations |
+| No proof on chain (`MISSING`) | The registry has no entry for this alert |
+| Not verified (`UNAVAILABLE`, HTTP 503) | The registry could not be read, or its entry, log and receipt disagree |
+
+“Anchor confirmed” is a stored processing state and is never shown as “Verified”. The browser also hashes the bytes itself and rejects an answer whose digest, alert or HTTP status does not fit.
+
+The formatted and field views are for reading. Hashing, uploads and downloads use the original bytes. In the Integrity Lab, a field edit replaces only that value's characters. The bit grid, Hamming distance and changed fields are calculated in the browser from the two actual byte sequences.
+
+### API
+
+- `GET /audit/summary` returns stored counts, gas, timing statistics and up to 500 samples. Only confirmed anchors are measured.
+- `GET /audit/proofs` returns up to 100 rows per page. Sort by `requested`, `confirmed`, `score`, `operation`, `block` or `gas`. Filter by prefix with `alert_id`, `tx_hash`, `anchor_tx_hash` and `digest`, or by `operation`, `state`, `start`, `end` and `scope`.
+- `GET /audit/proofs/{alert_id}` returns the stored record. `/chain` reads the registry entry and receipt from Anvil, separately, so a chain outage does not hide the record.
+- `GET /audit/proofs/{alert_id}/evidence` returns the stored bytes as an attachment.
+
+Evidence access takes only an alert ID that has a proof record. The file name is derived from that ID; links, special files and files over 64 KiB are refused. The API mounts only `data/evidence`, read-only. Nginx allows these routes by exact pattern and refuses verification bodies over 72 KiB; the API refuses anything over 64 KiB.
+
+### Measurement boundaries
+
+Results describe one local Anvil node, not public Ethereum.
+
+- **Alert to confirmed proof:** stored alert time to stored confirmation time.
+- **Anchor submission to receipt:** recorded just before sending, until the worker stored the receipt. This is only the last part of the alert-to-proof time.
+- **Lifecycle:** the worker requests the anchor before it prepares the evidence. The digest is stored with the evidence and has no time of its own, so it shows “Not recorded”.
+
+### Verify
+
+```bash
+tests/verify_live.sh api verify_phase65   # all proofs, tampering and access limits, read-only
+tests/exercise_phase63_db.sh              # also runs test_phase65 on the disposable copy
+python -m tests.browse_phase65            # read-only; needs Playwright; --only runs one part
+```
+
+### Observed acceptance (22 December 2026)
+
+- **Reconciliation.** For all 43 proofs, the file bytes, SHA-256, PostgreSQL record, registry entry, `ProofAnchored` log, anchor receipt, alert and event revision agree, and the verifier returns `VERIFIED`.
+- **Tampering.** On one loan origination and one repayment, the original and the restored bytes were `VERIFIED`. One digit, a text field, an added space, a removed line break, reserialized JSON, malformed JSON and binary data were each `MISMATCH`. The distances were 107 to 145 of 256 bits and equal an independent calculation.
+- **Performance** (n = 43). Gas 94,355 to 94,391, total 4,058,609. Alert to confirmed proof: mean 604 ms, median 427 ms, maximum 2.05 s. Anchor submission to receipt: mean 257 ms, median 243 ms, maximum 855 ms.
+- **Security.** Ten traversal and unknown-identifier requests exposed no file through the API or the proxy. Oversized, empty and wrongly typed uploads were refused, and an uploaded script was shown only as text. Chain height, issuer nonce, six database tables and all evidence files were unchanged afterwards.
+- **Simulated states.** Pending, failed, conflicting, orphaned, historical and missing proofs, and an unavailable registry, do not occur in the live data. They were tested on the disposable database or with changed responses in the browser.
+- **Latency**, median (maximum) of 15 sequential requests inside the API container, on a busy machine (load average 9.6 on 6 cores): summary 102 ms (261 ms), list 126 ms (260 ms), detail 42 ms (76 ms), evidence 37 ms (94 ms), chain 75 ms (268 ms), verify 64 ms (235 ms).
+
+### Limitations
+
+- The registry shows that evidence is unchanged since anchoring. It does not show that the evidence was right when written, that the prediction was correct, or that fraud occurred.
+- One operator runs the chain, the issuer and the database, so the anchor has no independent guarantee.
+- The verifier reads the registry through the same API. For a check without it, use `python -m audit.verifier` as in Phase 5.
+- No live payment has a proof, because none has been scored critical.
+- The Integrity Lab does not edit files that contain carriage returns or invalid UTF-8, because a text box would change them. It still verifies them.
+- The Integrity Lab's list shows the newest 100 confirmed proofs. Older ones open from the proof page.
+- The list query joins the full history before paging. It was not measured beyond 43 proofs.

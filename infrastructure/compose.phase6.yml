@@ -67,6 +67,13 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      # Original evidence, served byte for byte. The API can never change it.
+      - type: bind
+        source: ./data/evidence
+        target: /workspace/data/evidence
+        read_only: true
+        bind:
+          create_host_path: false
       # Calibration facts of the frozen model. The model itself is not mounted here.
       - type: bind
         source: ./data/ml/phase4-study/frozen/metadata.json

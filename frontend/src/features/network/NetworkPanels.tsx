@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 import { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { AuditLink } from '../../components/AuditLink';
 import { Badge, CopyHash, SeverityBadge } from '../../components/Monitor';
 import { exactTime, formatAmount, formatCount, formatScore, operationLabels } from '../../lib/format';
 import { labApi } from '../lab/api';
@@ -169,6 +170,7 @@ export function EventPanel({ event, snapshot, select, notice }: PanelProps & { e
       </dl>
       <Link className="button" state={{ from: `${location.pathname}${location.search}` }}
         to={`/investigation/${encodeURIComponent(event.event_id)}?revision=${event.revision}`}>Investigate transaction</Link>
+      {event.alert_id && event.proof_status && <AuditLink alertId={event.alert_id} />}
     </>
   );
 }
