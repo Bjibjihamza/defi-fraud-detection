@@ -23,11 +23,11 @@ Both → enricher (11 features) → `transactions.enriched` → ML worker → `a
 | `ingestion/`, `processing/` | Collector, producer, schemas, enricher, `feature_engineering.py`, inference worker |
 | `machine_learning/` | Dataset generation, comparative study, `predict.py`; `report.py` and `explain.py` build the dashboard report |
 | `audit/` | Evidence encoding, anchoring, verifier |
-| `backend/` | FastAPI: `api.py`, `store.py`, `simulations.py`, `network.py` (graph), `investigation.py`, `audit_explorer.py` (proofs, evidence bytes), `ml_quality.py` (evaluation report, live quality and shift); Transaction Lab: `lab_*.py` |
-| `frontend/src/` | React app: `routes.ts`, `features/overview`, `features/lab`, `features/network` (D3 in `graph.ts`, pure logic in `model.ts`), `features/investigation`, `features/audit` (byte and digest logic in `integrity.ts`), `features/ml` (charts in `charts.tsx`, pure logic in `model.ts`), shared `components/` (`Monitor`, `SortableTable`, `Lifecycle`) |
+| `backend/` | FastAPI: `api.py`, `store.py`, `simulations.py`, `network.py` (graph), `investigation.py`, `audit_explorer.py` (proofs, evidence bytes), `ml_quality.py` (evaluation report, live quality and shift), `topology.py` (declared connections) and `infrastructure.py` (service states, durations); Transaction Lab: `lab_*.py` |
+| `frontend/src/` | React app: `routes.ts`, `features/overview`, `features/lab`, `features/network` (D3 in `graph.ts`, pure logic in `model.ts`), `features/investigation`, `features/audit` (byte and digest logic in `integrity.ts`), `features/ml` (charts in `charts.tsx`, pure logic in `model.ts`), `features/infrastructure` (positions and routes in `layout.ts`, D3 in `graph.ts`), shared `components/` (`Monitor`, `SortableTable`, `Lifecycle`) |
 | `dashboard/` | Legacy Streamlit; keep it until its replacement is accepted |
 | `database/migrations/` | Additive SQL, applied by the init services |
-| `infrastructure/` | Compose overlays per phase, Dockerfiles, Nginx config |
+| `infrastructure/` | Compose overlays per phase, Dockerfiles, Nginx config, `describe_deployment.py` |
 | `data/` (ignored) | Deployment manifest, runs, evidence, ML artifacts, acceptance output |
 
 Contract addresses come from `data/deployments/phase2-reference.json`; never hardcode them.
@@ -58,9 +58,9 @@ docker run --rm --network none -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTEC
 | `test_phase3` | `defi-fraud-streaming:phase3` |
 | `test_phase4` | `defi-fraud-ml:phase4` |
 | `test_phase5` | `defi-fraud-phase5:local` |
-| `test_phase62`, `test_phase66` | `defi-fraud-monitoring:phase6` |
+| `test_phase62`, `test_phase66`, `test_phase67` | `defi-fraud-monitoring:phase6` |
 | `test_phase66_ml` | `defi-fraud-ml:phase4-study` |
-| `test_phase6`, `test_phase63`, `test_phase64`, `test_phase65` | Need PostgreSQL: run `tests/exercise_phase63_db.sh`, which uses a disposable copy. The active server refuses them. |
+| `test_phase6`, `test_phase63`, `test_phase64`, `test_phase65`, `test_phase67_db` | Need PostgreSQL: run `tests/exercise_phase63_db.sh`, which uses a disposable copy. The active server refuses them. |
 | `test_database_policy` | Host Python: `python3 -m unittest tests.test_database_policy` |
 
 **These submit real transactions to the persistent local chain, so ask first:** `verify_phase6 --launch`, `verify_phase62`, `browse_phase6 --launch`, `browse_phase62 --launch`, `browse_phase63 --launch`, and any POST to `/simulations` or `/lab/runs`. `exercise_phase62_revert.sh` uses a disposable chain; run it without other heavy jobs.
@@ -88,7 +88,10 @@ Browser tests need Playwright 1.66.1 in a throwaway virtual environment, not the
 - The API serves ML results only from `data/ml/phase6.6`, built by `machine_learning/build_report.sh`. The report is optional: without a valid one only its routes answer 503. Cache by file content, never by time or size. Never edit the report by hand or weaken a builder check to make it pass.
 - Never compute accuracy, precision or recall for live events. Keep the original and revised experiments apart, and compare live inputs within one operation.
 - Shapley contributions explain the raw forest output, not the 0–100 score. Show them only for the exact stored inputs, score and model.
-- Graph edges follow the money: payment sender → recipient, loan platform → borrower, repayment borrower → platform. Do not count `Transfer` logs or audit anchors.
+- After changing a Compose file run `python3 infrastructure/describe_deployment.py`. A new service or connection also needs an entry in `backend/topology.py` and in both layouts of `layout.ts`; `test_phase67` compares them.
+- Infrastructure views have no Docker access and no controls. A service is healthy only after a successful check, a missing value is unavailable, and only a changed stored record may animate the graph. Read Kafka through metadata only: never consume, commit or create a group.
+- `tests/reconcile_phase67.py` compares the infrastructure API with Docker, the Kafka tools and `psql` from the host.
+- Transaction network edges follow the money: payment sender → recipient, loan platform → borrower, repayment borrower → platform. Do not count `Transfer` logs or audit anchors.
 - Reuse existing modules, avoid new dependencies, and add a new migration rather than editing an applied one.
 - New API routes also need entries in `infrastructure/sentinel.nginx.conf` and the `frontend/vite.config.ts` proxy; both are allowlists. New migrations need an entry in the image's `.dockerignore`.
 

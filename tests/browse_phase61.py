@@ -128,10 +128,12 @@ async def exercise(url, screenshot_dir):
                 await expect(
                     page.get_by_role("heading", name="Deployed model")
                 ).to_be_visible()
-            else:
+            elif path == "/infrastructure":
                 await expect(
-                    page.get_by_role("heading", name="In development")
+                    page.get_by_role("group", name="Infrastructure graph")
                 ).to_be_visible()
+            else:
+                raise AssertionError(f"No check for {path}")
             response = await page.goto(f"{url}{path}")
             assert response and response.ok, path
             await expect(

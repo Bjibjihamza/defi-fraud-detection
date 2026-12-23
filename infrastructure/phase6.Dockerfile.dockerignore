@@ -1,6 +1,7 @@
 **
 !backend/
 !backend/*.py
+!backend/deployment.json
 !backend/requirements.txt
 !dashboard/
 !dashboard/*.py

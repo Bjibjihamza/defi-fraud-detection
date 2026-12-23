@@ -7,7 +7,7 @@ x-monitor: &monitor
   profiles: [phase6]
   networks: [pipeline]
   user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
-  environment:
+  environment: &monitor-environment
     PGHOST: postgres
     PGDATABASE: ${POSTGRES_DB:-defi_fraud}
     PGUSER: ${POSTGRES_USER:-defi}
@@ -60,6 +60,10 @@ services:
 
   api:
     <<: *monitor
+    environment:
+      <<: *monitor-environment
+      # The collector's own setting, for display only.
+      CHAIN_CONFIRMATIONS: ${CHAIN_CONFIRMATIONS:-0}
     volumes:
       - type: bind
         source: ./data/deployments

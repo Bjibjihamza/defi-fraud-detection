@@ -1,0 +1,458 @@
+{
+ "services": {
+  "anvil": {
+   "kind": "SERVICE",
+   "image": "ghcr.io/foundry-rs/foundry:v1.11.0",
+   "networks": [
+    "pipeline"
+   ],
+   "ports": [],
+   "mounts": [
+    {
+     "type": "volume",
+     "source": "anvil_state",
+     "target": "/home/foundry",
+     "read_only": false
+    }
+   ],
+   "restart": null,
+   "starts_after": {},
+   "health_check": {
+    "interval_seconds": 10,
+    "timeout_seconds": 5,
+    "retries": 5
+   }
+  },
+  "api": {
+   "kind": "SERVICE",
+   "image": "defi-fraud-monitoring:phase6",
+   "networks": [
+    "monitoring_edge",
+    "pipeline"
+   ],
+   "ports": [
+    {
+     "host": "127.0.0.1",
+     "published": 8000,
+     "target": 8000
+    }
+   ],
+   "mounts": [
+    {
+     "type": "bind",
+     "source": "data/deployments",
+     "target": "/workspace/data/deployments",
+     "read_only": true
+    },
+    {
+     "type": "bind",
+     "source": "data/evidence",
+     "target": "/workspace/data/evidence",
+     "read_only": true
+    },
+    {
+     "type": "bind",
+     "source": "data/ml/phase4-study/frozen/metadata.json",
+     "target": "/workspace/model/metadata.json",
+     "read_only": true
+    },
+    {
+     "type": "bind",
+     "source": "data/ml/phase6.6",
+     "target": "/workspace/ml-report",
+     "read_only": true
+    }
+   ],
+   "restart": "unless-stopped",
+   "starts_after": {
+    "phase6-init": "service_completed_successfully"
+   },
+   "health_check": {
+    "interval_seconds": 5,
+    "timeout_seconds": 3,
+    "retries": 3
+   }
+  },
+  "audit-worker": {
+   "kind": "SERVICE",
+   "image": "defi-fraud-phase5:local",
+   "networks": [
+    "pipeline"
+   ],
+   "ports": [],
+   "mounts": [
+    {
+     "type": "bind",
+     "source": "data/deployments",
+     "target": "/workspace/data/deployments",
+     "read_only": true
+    },
+    {
+     "type": "bind",
+     "source": "data/evidence",
+     "target": "/workspace/data/evidence",
+     "read_only": false
+    },
+    {
+     "type": "bind",
+     "source": "data/simulations/.anvil.lock",
+     "target": "/workspace/data/simulations/.anvil.lock",
+     "read_only": true
+    }
+   ],
+   "restart": "unless-stopped",
+   "starts_after": {
+    "phase5-init": "service_completed_successfully"
+   },
+   "health_check": {
+    "interval_seconds": 5,
+    "timeout_seconds": 5,
+    "retries": 5
+   }
+  },
+  "collector": {
+   "kind": "SERVICE",
+   "image": "defi-fraud-streaming:phase3",
+   "networks": [
+    "pipeline"
+   ],
+   "ports": [],
+   "mounts": [
+    {
+     "type": "bind",
+     "source": "data/deployments",
+     "target": "/workspace/data/deployments",
+     "read_only": true
+    }
+   ],
+   "restart": "unless-stopped",
+   "starts_after": {
+    "stream-init": "service_completed_successfully"
+   },
+   "health_check": {
+    "interval_seconds": 5,
+    "timeout_seconds": 5,
+    "retries": 5
+   }
+  },
+  "dashboard": {
+   "kind": "SERVICE",
+   "image": "defi-fraud-dashboard:phase6",
+   "networks": [
+    "monitoring_edge"
+   ],
+   "ports": [
+    {
+     "host": "127.0.0.1",
+     "published": 8501,
+     "target": 8501
+    }
+   ],
+   "mounts": [],
+   "restart": "unless-stopped",
+   "starts_after": {
+    "api": "service_healthy"
+   },
+   "health_check": {
+    "interval_seconds": 5,
+    "timeout_seconds": 3,
+    "retries": 3
+   }
+  },
+  "enricher": {
+   "kind": "SERVICE",
+   "image": "defi-fraud-streaming:phase3",
+   "networks": [
+    "pipeline"
+   ],
+   "ports": [],
+   "mounts": [
+    {
+     "type": "bind",
+     "source": "data/deployments",
+     "target": "/workspace/data/deployments",
+     "read_only": true
+    }
+   ],
+   "restart": "unless-stopped",
+   "starts_after": {
+    "stream-init": "service_completed_successfully"
+   },
+   "health_check": {
+    "interval_seconds": 5,
+    "timeout_seconds": 5,
+    "retries": 5
+   }
+  },
+  "kafka": {
+   "kind": "SERVICE",
+   "image": "apache/kafka:4.1.2",
+   "networks": [
+    "pipeline"
+   ],
+   "ports": [],
+   "mounts": [
+    {
+     "type": "volume",
+     "source": "kafka_data",
+     "target": "/var/lib/kafka/data",
+     "read_only": false
+    }
+   ],
+   "restart": null,
+   "starts_after": {},
+   "health_check": {
+    "interval_seconds": 15,
+    "timeout_seconds": 10,
+    "retries": 5
+   }
+  },
+  "ml-worker": {
+   "kind": "SERVICE",
+   "image": "defi-fraud-phase5:local",
+   "networks": [
+    "pipeline"
+   ],
+   "ports": [],
+   "mounts": [
+    {
+     "type": "bind",
+     "source": "data/ml/phase4-study/frozen",
+     "target": "/workspace/model",
+     "read_only": true
+    }
+   ],
+   "restart": "unless-stopped",
+   "starts_after": {
+    "phase5-init": "service_completed_successfully"
+   },
+   "health_check": {
+    "interval_seconds": 5,
+    "timeout_seconds": 5,
+    "retries": 5
+   }
+  },
+  "phase5-init": {
+   "kind": "JOB",
+   "image": "defi-fraud-phase5:local",
+   "networks": [
+    "pipeline"
+   ],
+   "ports": [],
+   "mounts": [
+    {
+     "type": "bind",
+     "source": "data/deployments",
+     "target": "/workspace/data/deployments",
+     "read_only": true
+    }
+   ],
+   "restart": null,
+   "starts_after": {
+    "stream-init": "service_completed_successfully"
+   },
+   "health_check": null
+  },
+  "phase6-init": {
+   "kind": "JOB",
+   "image": "defi-fraud-monitoring:phase6",
+   "networks": [
+    "pipeline"
+   ],
+   "ports": [],
+   "mounts": [
+    {
+     "type": "bind",
+     "source": "data/deployments",
+     "target": "/workspace/data/deployments",
+     "read_only": true
+    }
+   ],
+   "restart": null,
+   "starts_after": {
+    "phase5-init": "service_completed_successfully"
+   },
+   "health_check": null
+  },
+  "postgres": {
+   "kind": "SERVICE",
+   "image": "postgres:17.11-bookworm",
+   "networks": [
+    "pipeline"
+   ],
+   "ports": [],
+   "mounts": [
+    {
+     "type": "volume",
+     "source": "postgres_data",
+     "target": "/var/lib/postgresql/data",
+     "read_only": false
+    }
+   ],
+   "restart": null,
+   "starts_after": {},
+   "health_check": {
+    "interval_seconds": 5,
+    "timeout_seconds": 5,
+    "retries": 5
+   }
+  },
+  "sentinel": {
+   "kind": "SERVICE",
+   "image": "defi-sentinel:phase6.1",
+   "networks": [
+    "monitoring_edge"
+   ],
+   "ports": [
+    {
+     "host": "127.0.0.1",
+     "published": 3000,
+     "target": 8080
+    }
+   ],
+   "mounts": [],
+   "restart": "unless-stopped",
+   "starts_after": {
+    "api": "service_healthy"
+   },
+   "health_check": {
+    "interval_seconds": 10,
+    "timeout_seconds": 3,
+    "retries": 3
+   }
+  },
+  "session-producer": {
+   "kind": "SERVICE",
+   "image": "defi-fraud-streaming:phase3",
+   "networks": [
+    "pipeline"
+   ],
+   "ports": [],
+   "mounts": [
+    {
+     "type": "bind",
+     "source": "data/simulations",
+     "target": "/workspace/data/simulations",
+     "read_only": true
+    }
+   ],
+   "restart": "unless-stopped",
+   "starts_after": {
+    "stream-init": "service_completed_successfully"
+   },
+   "health_check": {
+    "interval_seconds": 5,
+    "timeout_seconds": 5,
+    "retries": 5
+   }
+  },
+  "simulation-runner": {
+   "kind": "SERVICE",
+   "image": "defi-fraud-monitoring:phase6",
+   "networks": [
+    "pipeline"
+   ],
+   "ports": [],
+   "mounts": [
+    {
+     "type": "bind",
+     "source": "data/deployments",
+     "target": "/workspace/data/deployments",
+     "read_only": true
+    },
+    {
+     "type": "bind",
+     "source": "data/simulations",
+     "target": "/workspace/data/simulations",
+     "read_only": false
+    }
+   ],
+   "restart": "unless-stopped",
+   "starts_after": {
+    "phase6-init": "service_completed_successfully"
+   },
+   "health_check": {
+    "interval_seconds": 5,
+    "timeout_seconds": 3,
+    "retries": 3
+   }
+  },
+  "simulator": {
+   "kind": "TOOL",
+   "image": null,
+   "networks": [
+    "pipeline"
+   ],
+   "ports": [],
+   "mounts": [
+    {
+     "type": "bind",
+     "source": "blockchain",
+     "target": "/workspace/blockchain",
+     "read_only": true
+    },
+    {
+     "type": "bind",
+     "source": "simulator",
+     "target": "/workspace/simulator",
+     "read_only": true
+    },
+    {
+     "type": "bind",
+     "source": "tests",
+     "target": "/workspace/tests",
+     "read_only": true
+    },
+    {
+     "type": "bind",
+     "source": "data",
+     "target": "/workspace/data",
+     "read_only": false
+    }
+   ],
+   "restart": null,
+   "starts_after": {
+    "anvil": "service_healthy"
+   },
+   "health_check": null
+  },
+  "stream-init": {
+   "kind": "JOB",
+   "image": "defi-fraud-streaming:phase3",
+   "networks": [
+    "pipeline"
+   ],
+   "ports": [],
+   "mounts": [
+    {
+     "type": "bind",
+     "source": "data/deployments",
+     "target": "/workspace/data/deployments",
+     "read_only": true
+    }
+   ],
+   "restart": null,
+   "starts_after": {
+    "anvil": "service_healthy",
+    "kafka": "service_healthy",
+    "postgres": "service_healthy"
+   },
+   "health_check": null
+  }
+ },
+ "networks": {
+  "monitoring_edge": {
+   "driver": "bridge",
+   "internal": false
+  },
+  "pipeline": {
+   "driver": "bridge",
+   "internal": true
+  }
+ },
+ "volumes": [
+  "anvil_state",
+  "kafka_data",
+  "postgres_data"
+ ]
+}

@@ -922,3 +922,116 @@ docker run --rm --network none -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTEC
 - The fresh-installation rehearsal used copies of the retained Phase 4 outputs and a copy of the live database. It did not repeat the training or start a new chain.
 - The curves show up to 300 of the distinct scores per model. Average precision and ROC area use all of them.
 - Unavailable, damaged and empty states do not occur in the live data. They were tested with temporary files and changed browser responses.
+
+## Phase 6.7 — Infrastructure Digital Twin
+
+`/infrastructure` draws the real deployment and shows what each service last reported. It is read-only: it cannot start, stop or change anything, and it has no access to Docker.
+
+| URL | View |
+|---|---|
+| `/infrastructure` | Topology graph, details of the selected component or connection, and observed activity. `?focus=` and `?trace=` keep a selection |
+| `/infrastructure/streaming` | Broker, topics, offsets, consumer groups and lag |
+| `/infrastructure/performance` | The nine recorded stages, the three paths after a prediction, and recorded durations |
+| `/infrastructure/deployment` | Networks, volumes, local addresses, contracts, images and one-time jobs |
+
+### Topology
+
+- **Containers.** Images, networks, ports, mounts and health check settings come from the Compose files. `python3 infrastructure/describe_deployment.py` writes them to `backend/deployment.json`, without commands or environment variables. Run it again after changing a Compose file; `--check` fails if the file is outdated.
+- **Connections.** Compose cannot tell what the code does, so the 25 connections are declared in `backend/topology.py`, each with the file that implements it. A test checks that the file exists and that both containers share a network.
+- **Nodes.** 12 containers have solid cards. Four Kafka topics, two contracts and two folders are dashed, because they are not services. The three one-time jobs and the simulator tool are listed under Deployment and have no health state.
+- **Arrows** follow the data. Two heads mean a request and its answer. A line shows a connection that the code uses, not traffic. Health probes are not drawn.
+- **Upstream and downstream** follow one-way connections only. Following two-way database access would connect every service with every other.
+
+The graph has fixed positions and no simulation. A new state changes colors and texts only, so nothing moves and dragged nodes stay in place until “Reset layout”.
+
+### Service states
+
+The API cannot see the result of Docker's own health checks, and the page says so. It observes each service in a way that it can check itself:
+
+| Service | Observation |
+|---|---|
+| Anvil | RPC answer on chain 31337, and the recorded contracts exist |
+| Kafka | Broker metadata, and every pipeline topic has a leader |
+| PostgreSQL | Read-only queries succeed |
+| Six workers | Process liveness only: the database lock that each one holds while it runs, and the age of its last statement. For the three consumers also the state of their consumer group |
+| Sentinel, Streamlit | Their HTTP health page |
+| API | It answered |
+
+- **For a worker, “Healthy” means that its process runs and queries the database.** It does not prove complete health: a worker could hold its lock and still reject or delay messages. Waiting work, failed proofs, rejected messages and lag are shown separately for that reason.
+- **Healthy** needs a successful observation. **Degraded** means that a service answers but something it needs is missing. **Unavailable** means that the check failed or no process holds the lock. **Unknown** means that the check itself was impossible, for example for workers while PostgreSQL is down.
+- **Stale** means a worker without a statement for 45 seconds, the limit that the Docker checks also use. If the page receives no answer for 20 seconds, every service becomes stale, also when updates are paused.
+- “Last healthy” is known only since the API started.
+
+### Observations and activity
+
+The page asks every 5 seconds, never twice at the same time, and stops when it is paused, hidden or closed. The API runs its five checks in parallel. A check that fails or hangs affects only its own values, ends after 6 seconds and is not started twice. Several viewers share one result for 2 seconds.
+
+A part of the graph lights up for about two seconds only if a stored count or the latest block increased between two answers. There are no simulated packets.
+
+An offset is a position in a partition, not a number of messages. Lag is the end offset minus the committed offset. Both are read from broker metadata: nothing is consumed, committed or created.
+
+### Durations
+
+All durations compare two stored times of the clock that every container shares. Block timestamps are controlled by the simulator and are not used. P95 needs at least 20 samples. Values from 23 December 2026, over the whole recorded history:
+
+| Duration | From → to | Samples | Median | P95 | Maximum |
+|---|---|---:|---:|---:|---:|
+| Transaction confirmation | Submitted → receipt received | 61 | 8 ms | 107 ms | 134 ms |
+| Event collection | Receipt received → event stored | 61 | 135 ms | 265 ms | 560 ms |
+| Delivery to the enricher | Event stored → received by the enricher | 125 | 234 ms | 32.3 s | 32.9 s |
+| Correlation and features | Received → features stored | 125 | 101 ms | 310 ms | 5.07 s |
+| Delivery to a prediction | Features stored → prediction stored | 82 | 84 ms | 334 ms | 1.20 s |
+| Model inference | Model called → returned | 125 | 38 ms | 104 ms | 845 ms |
+| Alert to confirmed proof | Alert stored → proof confirmed | 43 | 427 ms | 1.46 s | 2.05 s |
+| Anchor confirmation | Anchor submitted → receipt received | 43 | 243 ms | 407 ms | 855 ms |
+| Submission to prediction | Submitted → prediction stored | 61 | 492 ms | 760 ms | 5.48 s |
+| Submission to confirmed proof | Submitted → proof confirmed | 25 | 920 ms | 1.44 s | 1.69 s |
+
+The 32-second values belong to events that were waiting when the pipeline was first started. “Delivery to a prediction” leaves out events enriched before the ML worker was deployed. Submission times exist only for Lab transactions.
+
+### API
+
+All routes accept only GET and answer with `Cache-Control: no-store`.
+
+| Route | Content |
+|---|---|
+| `/infrastructure/topology` | Nodes, connections, configured containers, networks and contracts |
+| `/infrastructure/status` | One result per check, service states, chain, Kafka, database and stages |
+| `/infrastructure/performance` | Durations with their exact boundaries, and anchoring gas |
+
+### Verify
+
+```bash
+tests/verify_live.sh api verify_phase67   # API against SQL, Kafka metadata, RPC and model files
+python3 -m tests.reconcile_phase67        # API against docker inspect, the Kafka tools and psql
+tests/exercise_phase63_db.sh              # waiting and failed work, on a disposable copy
+python -m tests.browse_phase67            # read-only; needs Playwright; --only runs one part
+docker run --rm --network none -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTECODE=1 \
+  --entrypoint python defi-fraud-monitoring:phase6 -m unittest tests.test_phase67
+```
+
+### Observed acceptance (23 December 2026)
+
+- **Deployment.** All 12 running containers match the page in image name, networks, ports, mounts and health. None is privileged or mounts the Docker socket.
+- **Telemetry.** Kafka offsets and lag equal the output of the Kafka tools: 125, 125, 125 and 43, with lag 0 in all three groups. Record counts equal `psql`. Block, contracts, checkpoint, thresholds and four recomputed durations agree with their sources.
+- **Unchanged.** The checks left 125 transactions, 125 predictions, 64 alerts, 43 proofs, all evidence files, the frozen model and all consumer offsets as they were. No transaction was submitted.
+- **Latency** of a new status result through Nginx: median 199 ms, maximum 308 ms, in 6 requests on a busy machine.
+
+### Limitations
+
+- Docker health, restarts, logs, and the use of CPU, memory, disk and network are not available to the API and are not shown.
+- The page shows the configured image. A container can still run an earlier build of the same tag. Only `reconcile_phase67` can see it. See the table below.
+- Only Anvil and PostgreSQL report a version. The Kafka image also creates two unnamed volumes that Compose does not list.
+- Counts describe stored records since the first event. They are not counters of the running process, and command-line campaigns are missing from “Blockchain execution”.
+- Outages, degraded and stale states, and new activity did not occur during acceptance. They were tested with isolated fixtures, the disposable database and changed browser responses. No live service was stopped.
+
+### Older containers
+
+On 23 December 2026 two containers ran an earlier build of their image tag. Their files and Python packages were compared with the current images:
+
+| Service | Tag | Running image | Current image | Difference |
+|---|---|---|---|---|
+| `dashboard` | `defi-fraud-dashboard:phase6` | `481f05d11a29` | `175ebe3c66dd` | None: every application file and package is identical |
+| `simulation-runner` | `defi-fraud-monitoring:phase6` | `25500a2277cc` | Changes with every API build | Only the API routes of later phases, which the runner does not import. Its own code and all packages are identical |
+
+Rebuilding them is not necessary, because it would not change their behaviour. The next normal `up -d` for these services replaces them with the current image.

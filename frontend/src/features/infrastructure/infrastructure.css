@@ -1,0 +1,119 @@
+.infra-workspace, .infra-details { display: grid; gap: 14px; min-width: 0; }
+.infra-stage { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.infra .net-bar { padding: 9px 13px; }
+.infra-summary { display: flex; flex-wrap: wrap; gap: 4px 13px; font-size: 12px; color: var(--color-secondary); }
+.infra-summary strong { color: var(--color-primary); }
+.infra-bar-end { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
+.infra-controls, .infra-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.infra-canvas { position: relative; width: 100%; aspect-ratio: 1256 / 676; max-height: 78dvh; background: #0c1421; border-block: 1px solid #223047; }
+.infra-canvas > svg { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; }
+.infra-canvas > svg:active { cursor: grabbing; }
+.infra-stage.is-expanded { position: fixed; inset: 0; z-index: 8; border-radius: 0; }
+.is-expanded .infra-canvas { flex: 1; aspect-ratio: auto; max-height: none; min-height: 300px; }
+.infra-stale { padding: 9px 13px; border-radius: 8px; background: #222f50; color: #c9d5ff; font-size: 12px; }
+
+.infra-group { fill: #101a2a; stroke: #1f2d44; }
+.infra-group-label { fill: #8c9dba; font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
+.infra-node { cursor: pointer; outline: none; transition: opacity .15s; --accent: #86a2e6; }
+.infra .kind-FRONTEND { --accent: #b7c7ea; }
+.infra .kind-API { --accent: #9ab0ff; }
+.infra .kind-CHAIN, .infra .kind-CONTRACT { --accent: #c6a5ff; }
+.infra .kind-BROKER, .infra .kind-TOPIC { --accent: #63b0ff; }
+.infra .kind-DATABASE.infra-node { --accent: #7fcfd6; }
+.infra .kind-FILES { --accent: #e3a3c8; }
+.infra-shape { fill: #1a2740; stroke: var(--accent); stroke-width: 1.4; }
+.is-logical .infra-shape { fill: #0f1828; stroke-dasharray: 5 3; }
+.kind-CHAIN .infra-shape, .kind-BROKER .infra-shape { fill: #15203a; }
+.infra-icon { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.infra-label { fill: #eef3ff; font-size: 13px; font-weight: 670; }
+.infra-state, .infra-kind { fill: #b6c4dd; font-size: 11.5px; }
+.infra-chip-label { fill: #dbe6fb; font-size: 11px; font-weight: 600; text-anchor: middle; }
+.infra-state-shape { fill: #a6b4cd; }
+[data-state="HEALTHY"] .infra-state-shape { fill: var(--color-normal); }
+[data-state="DEGRADED"] .infra-state-shape { fill: var(--color-elevated); }
+[data-state="UNAVAILABLE"] .infra-state-shape { fill: var(--color-critical); }
+[data-state="STALE"] .infra-state-shape { fill: var(--color-chain); }
+[data-state="DEGRADED"] > .infra-shape { stroke: var(--color-elevated); stroke-width: 2.4; }
+[data-state="UNAVAILABLE"] > .infra-shape { stroke: var(--color-critical); stroke-width: 2.4; }
+.infra-node:hover > .infra-shape { stroke-width: 2.4; }
+.infra-node.is-selected > .infra-shape, .infra-node:focus-visible > .infra-shape { stroke: #fff; stroke-width: 2.8; }
+
+.infra-edge { cursor: pointer; outline: none; transition: opacity .15s; }
+.kind-HTTP { --line: #c3cfe8; }
+.kind-RPC { --line: #58ccd0; --pattern: 9 3 2 3; }
+.kind-BLOCKCHAIN_WRITE { --line: #c6a5ff; --weight: 2.6; }
+.kind-KAFKA_PRODUCE { --line: #63b0ff; }
+.kind-KAFKA_CONSUME { --line: #63b0ff; --pattern: 6 4; }
+.kind-DATABASE.infra-edge, .infra-arrow.kind-DATABASE { --line: #6b7f9f; --pattern: 2 3; --weight: 1.3; }
+.kind-FILE { --line: #e3a3c8; --pattern: 4 3; --weight: 1.4; }
+.infra-line { fill: none; stroke: var(--line); stroke-width: var(--weight, 1.8); stroke-dasharray: var(--pattern); pointer-events: none; opacity: .85; }
+.infra-hit { fill: none; stroke: transparent; stroke-width: 12; }
+.infra-arrow { fill: var(--line); }
+.infra-edge:hover .infra-line, .infra-edge.is-related .infra-line { opacity: 1; stroke-width: calc(var(--weight, 1.8) * 1px + 1px); }
+.infra-edge.is-selected .infra-line, .infra-edge:focus-visible .infra-line { opacity: 1; stroke-width: 3.6; }
+.infra-canvas .is-dim { opacity: .17; }
+.infra-edge-label { display: none; fill: #e8effe; font-size: 11px; font-weight: 640; text-anchor: middle; paint-order: stroke; stroke: #0c1421; stroke-width: 5px; stroke-linejoin: round; pointer-events: none; }
+.infra-edge-label.is-shown { display: block; }
+.infra-edge.is-active .infra-line { animation: infra-line 2.4s ease-out; }
+.infra-node.is-active > .infra-shape { animation: infra-node 2.4s ease-out; }
+@keyframes infra-line { from { stroke: #fff; stroke-width: 5; opacity: 1; } }
+@keyframes infra-node { from { stroke: #fff; stroke-width: 5; fill: #37528d; } }
+
+.infra-selection { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 11px; padding: 9px 14px; font-size: 12px; color: var(--color-secondary); background: #14203a; }
+.infra-selection strong { color: var(--color-primary); }
+.infra-key { width: 20px; height: 13px; border: 1.5px solid #86a2e6; border-radius: 4px; background: #1a2740; }
+.infra-key.is-logical { border-style: dashed; border-radius: 7px; background: #0f1828; }
+.infra-sample { width: 34px; height: 8px; flex: none; }
+.infra-glyph { width: 15px; height: 15px; flex: none; }
+.infra-legend { border-top: 0; }
+.infra-legend ul + ul { margin-top: 0; }
+
+.infra-inspector { padding: 15px; display: grid; gap: 11px; min-width: 0; align-content: start; }
+.infra-inspector h2 { font-size: 19px; font-weight: 690; letter-spacing: -.025em; }
+.infra-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 14px 26px; align-items: start; }
+.infra-block { display: grid; gap: 8px; min-width: 0; }
+.infra-block > .button { justify-self: start; }
+.infra-block h3 { padding-bottom: 6px; border-bottom: 1px solid #223047; font-size: 12px; font-weight: 670; }
+.infra-block dl, .infra .inv-body > dl { display: grid; gap: 6px; }
+.infra-block dl > div { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 8px; font-size: 12px; line-height: 1.45; }
+.infra .inv-body > dl > div { grid-template-columns: 150px minmax(0, 1fr); }
+.infra-block dt { color: var(--color-dim); }
+.infra-block dd, .infra-block code { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.infra-block code { font-size: 11px; }
+.infra-block dd small { color: var(--color-dim); }
+.infra dd ul { display: grid; gap: 4px; }
+.infra-links { display: grid; gap: 7px; font-size: 12px; }
+.infra-links button { text-align: left; }
+.infra-links small { display: block; color: var(--color-dim); font-size: 11px; }
+.infra-activity { padding: 14px 15px; display: grid; gap: 8px; align-content: start; }
+.infra-activity h2 { font-size: 14px; font-weight: 680; }
+.infra-activity ol { display: grid; gap: 6px; font-size: 12px; }
+.infra-activity li { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.infra-activity time { color: var(--color-dim); font-variant-numeric: tabular-nums; }
+
+.infra-flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 9px; padding: 0 15px 15px; }
+.infra-flow li { display: grid; gap: 2px; align-content: start; justify-items: start; padding: 10px 12px; border: 1px solid #2b3d5b; border-radius: 9px; background: #0e1726; font-size: 11px; color: var(--color-secondary); }
+.infra-flow small { font-size: 12px; font-weight: 640; color: var(--color-primary); }
+.infra-flow strong { font-size: 24px; line-height: 1.25; font-weight: 700; letter-spacing: -.04em; color: var(--color-primary); }
+.infra-flow .is-waiting { color: var(--color-elevated); font-weight: 640; }
+.infra-branches { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 9px; font-size: 12px; }
+.infra-branches li { display: flex; align-items: center; gap: 9px; }
+.infra-boundary { display: block; margin-top: 2px; color: var(--color-dim); font-size: 10.5px; line-height: 1.45; }
+.infra-timings { min-width: 860px; table-layout: fixed; }
+.infra-timings th:first-child { width: 48%; }
+.infra .panel > div:not(.inv-body) + .inv-body { padding-top: 13px; border-top: 1px solid #223047; }
+.infra-timings td { vertical-align: top; white-space: nowrap; }
+.infra-timings td:first-child { white-space: normal; }
+.infra .panel { min-width: 0; }
+
+@media (min-width: 1250px) { .infra-details { grid-template-columns: minmax(0, 1fr) 270px; } }
+@media (max-width: 700px) {
+  .infra-canvas { aspect-ratio: 460 / 1030; max-height: none; }
+  .infra-bar-end { width: 100%; }
+  .infra .ml-nav { width: 100%; }
+  .infra-block dl > div, .infra .inv-body > dl > div { grid-template-columns: 104px minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .infra-edge.is-active .infra-line, .infra-node.is-active > .infra-shape { animation-timing-function: step-end; }
+  .infra-node, .infra-edge { transition: none; }
+}
