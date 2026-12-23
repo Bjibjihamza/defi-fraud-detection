@@ -8,6 +8,9 @@ import { Lifecycle } from '../../components/Lifecycle';
 import type { StageId } from '../../components/Lifecycle';
 import { exactTime, formatAmount, formatCount, formatDuration, formatScore, formatUtc, operationLabels } from '../../lib/format';
 import { useLabResource } from '../lab/useLab';
+import { Attribution } from '../ml/Attribution';
+import { HOME as ML } from '../ml/model';
+import '../ml/ml.css';
 import { investigationApi } from './api';
 import type { Execution, InvestigationDetail, PriorEvent } from './api';
 import { FEATURE_COUNT, FEATURE_GROUPS, OPERATION_NOUNS, count, formatSeconds, readFeature } from './model';
@@ -27,6 +30,7 @@ function ExecutionBadge({ execution, canonical }: { execution: Resource<Executio
 }
 
 function Assessment({ detail }: { detail: InvestigationDetail }) {
+  const location = useLocation();
   const { prediction, calibration, transaction } = detail;
   const operation = OPERATION_NOUNS[transaction.operation];
   return (
@@ -49,7 +53,8 @@ function Assessment({ detail }: { detail: InvestigationDetail }) {
             </dl>
           </>
         )}
-        {transaction.operation === 'LOAN_REPAID' && <p className="inv-caution">All 33 live repayments recorded by 22 December 2026 were flagged. Live repayment timing differs from the training data, which contains no anomalous repayments. Treat repayment alerts with particular caution.</p>}
+        {transaction.operation === 'LOAN_REPAID' && <p className="inv-caution">All 33 live repayments recorded by 22 December 2026 were flagged. Live repayment timing differs from the training data, which contains no anomalous repayments. Treat repayment alerts with particular caution. <Link to={`${ML}/shift#ml-repayments`} state={here(location)}>See the live differences</Link></p>}
+        <p className="net-note ml-doc-links"><Link to={ML} state={here(location)}>Model documentation</Link> · <Link to={`${ML}#ml-calibration`} state={here(location)}>How the score is calibrated</Link></p>
       </div>
     </Panel>
   );
@@ -99,7 +104,20 @@ function Timeline({ detail }: { detail: InvestigationDetail }) {
   );
 }
 
+function Contributions({ detail }: { detail: InvestigationDetail }) {
+  const { prediction, transaction } = detail;
+  const location = useLocation();
+  if (!prediction || !transaction.canonical || prediction.retracted_at) return null;
+  return (
+    <Panel id="inv-contributions" title="Contributions to the raw model output" subtitle="Compared with normal validation events of the same operation"
+      action={<Link className="net-link" to={`${ML}/explainability#ml-attribution-method`} state={here(location)}>Method</Link>}>
+      <Attribution eventId={transaction.event_id} operation={transaction.operation} />
+    </Panel>
+  );
+}
+
 function Features({ detail }: { detail: InvestigationDetail }) {
+  const location = useLocation();
   const { features, prediction, context, history } = detail;
   const all = FEATURE_GROUPS.flatMap((group) => group.features);
   const available = all.filter((feature) => readFeature(features, feature).status === 'available').length;
@@ -129,9 +147,9 @@ function Features({ detail }: { detail: InvestigationDetail }) {
         ))}
       </div>
       <div className="inv-body">
-        {available < FEATURE_COUNT && features && <p className="net-note">For unavailable numeric inputs, the frozen preprocessing uses the training median and a missing-value indicator.</p>}
+        {available < FEATURE_COUNT && features && <p className="net-note">For unavailable numeric inputs, the frozen preprocessing uses the training median. Only the two averages also have a missing-value indicator.</p>}
         {context.missing && <p className="net-note">The off-chain session was missing. None of the 11 inputs comes from session data.</p>}
-        <p className="net-note">These are inputs, not explanations. No per-transaction feature contribution is available for this model yet.</p>
+        <p className="net-note">These are inputs, not explanations. <Link to={`${ML}/data-quality#ml-features`} state={here(location)}>Feature definitions and training distributions</Link> · <Link to={`${ML}/shift?operation=${detail.transaction.operation}#ml-differences`} state={here(location)}>Live differences for this operation</Link></p>
       </div>
     </Panel>
   );
@@ -365,7 +383,7 @@ export function Details() {
         ))}
       </div>
       {section === 'overview' && <div className="inv-grid"><div className="inv-stack"><Assessment detail={detail} /><Signals detail={detail} /></div><Timeline detail={detail} /></div>}
-      {section === 'features' && <Features detail={detail} />}
+      {section === 'features' && <><Features detail={detail} /><Contributions detail={detail} /></>}
       {section === 'history' && <WalletHistory detail={detail} />}
       {section === 'audit' && <Audit detail={detail} execution={execution} />}
       {section === 'technical' && <Technical detail={detail} execution={execution} />}

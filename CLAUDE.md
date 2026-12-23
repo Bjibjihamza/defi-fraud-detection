@@ -21,10 +21,10 @@ Both → enricher (11 features) → `transactions.enriched` → ML worker → `a
 | `blockchain/` | Solidity contracts, Foundry tests, `script/deploy_local.py` |
 | `simulator/` | Scenarios S1–S6, campaign generator, `local_chain.py` (RPC, manifest, lock) |
 | `ingestion/`, `processing/` | Collector, producer, schemas, enricher, `feature_engineering.py`, inference worker |
-| `machine_learning/` | Dataset generation, comparative study, `predict.py` |
+| `machine_learning/` | Dataset generation, comparative study, `predict.py`; `report.py` and `explain.py` build the dashboard report |
 | `audit/` | Evidence encoding, anchoring, verifier |
-| `backend/` | FastAPI: `api.py`, `store.py`, `simulations.py`, `network.py` (graph), `investigation.py`, `audit_explorer.py` (proofs, evidence bytes); Transaction Lab: `lab_*.py` |
-| `frontend/src/` | React app: `routes.ts`, `features/overview`, `features/lab`, `features/network` (D3 in `graph.ts`, pure logic in `model.ts`), `features/investigation`, `features/audit` (byte and digest logic in `integrity.ts`), shared `components/` (`Monitor`, `SortableTable`, `Lifecycle`) |
+| `backend/` | FastAPI: `api.py`, `store.py`, `simulations.py`, `network.py` (graph), `investigation.py`, `audit_explorer.py` (proofs, evidence bytes), `ml_quality.py` (evaluation report, live quality and shift); Transaction Lab: `lab_*.py` |
+| `frontend/src/` | React app: `routes.ts`, `features/overview`, `features/lab`, `features/network` (D3 in `graph.ts`, pure logic in `model.ts`), `features/investigation`, `features/audit` (byte and digest logic in `integrity.ts`), `features/ml` (charts in `charts.tsx`, pure logic in `model.ts`), shared `components/` (`Monitor`, `SortableTable`, `Lifecycle`) |
 | `dashboard/` | Legacy Streamlit; keep it until its replacement is accepted |
 | `database/migrations/` | Additive SQL, applied by the init services |
 | `infrastructure/` | Compose overlays per phase, Dockerfiles, Nginx config |
@@ -58,7 +58,8 @@ docker run --rm --network none -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTEC
 | `test_phase3` | `defi-fraud-streaming:phase3` |
 | `test_phase4` | `defi-fraud-ml:phase4` |
 | `test_phase5` | `defi-fraud-phase5:local` |
-| `test_phase62` | `defi-fraud-monitoring:phase6` |
+| `test_phase62`, `test_phase66` | `defi-fraud-monitoring:phase6` |
+| `test_phase66_ml` | `defi-fraud-ml:phase4-study` |
 | `test_phase6`, `test_phase63`, `test_phase64`, `test_phase65` | Need PostgreSQL: run `tests/exercise_phase63_db.sh`, which uses a disposable copy. The active server refuses them. |
 | `test_database_policy` | Host Python: `python3 -m unittest tests.test_database_policy` |
 
@@ -79,10 +80,14 @@ Browser tests need Playwright 1.66.1 in a throwaway virtual environment, not the
 - Ground-truth labels stay out of streams, features and API responses.
 - Scores are experimental anomaly indicators, not proof of fraud. Do not label a wallet fraudulent from one transaction.
 - Tests open PostgreSQL only through `tests/database_access.py`: `disposable_database()` for writes, `read_only_database()` for live checks. Never bypass it, pipe a test into a live container, or mark the active server as disposable. `ingestion.runtime.database()` is writable and autocommits; misusing it once damaged live history (README, Phase 6.3).
+- `tests/exercise_phase66_fresh.sh` rehearses a fresh installation in a temporary Compose project with a disposable database.
 - Run live checks with `tests/verify_live.sh <service> <module>`; `audit-worker verify_integrity` checks every record and proof.
 - Investigation history uses only canonical events strictly before the selected one. Keep it that way, and keep unrecorded times unrecorded.
 - Evidence is hashed, uploaded and downloaded as exact bytes. Never parse and reserialize it first. Only `audit/verifier.py` decides a verification result, and a stored `CONFIRMED` status is not one.
 - The API reads evidence only by the alert ID of an existing proof, through a read-only mount of `data/evidence`. That folder also holds old test reports, which must stay unreachable.
+- The API serves ML results only from `data/ml/phase6.6`, built by `machine_learning/build_report.sh`. The report is optional: without a valid one only its routes answer 503. Cache by file content, never by time or size. Never edit the report by hand or weaken a builder check to make it pass.
+- Never compute accuracy, precision or recall for live events. Keep the original and revised experiments apart, and compare live inputs within one operation.
+- Shapley contributions explain the raw forest output, not the 0–100 score. Show them only for the exact stored inputs, score and model.
 - Graph edges follow the money: payment sender → recipient, loan platform → borrower, repayment borrower → platform. Do not count `Transfer` logs or audit anchors.
 - Reuse existing modules, avoid new dependencies, and add a new migration rather than editing an applied one.
 - New API routes also need entries in `infrastructure/sentinel.nginx.conf` and the `frontend/vite.config.ts` proxy; both are allowlists. New migrations need an entry in the image's `.dockerignore`.
@@ -91,6 +96,8 @@ Browser tests need Playwright 1.66.1 in a throwaway virtual environment, not the
 
 - Synthetic holdout recall is 32.12% (elevated) and 18.14% (critical). Live events are unlabeled.
 - Training data has no anomalous repayments and live repayment timing differs, so every live repayment observed so far is flagged (33 of 33 on 2026-12-22). Treat this as distribution shift.
+- The raw critical cutoff for repayments is only 0.092 (payments 0.832), so small differences in timing are enough for a critical score.
+- Events scored after the last report build have no explanation until it is rebuilt.
 - Worker images may lag `simulator/local_chain.py` and `audit/verifier.py`. Compare behaviour before rebuilding; restart only affected services with `up -d --no-deps --wait <service>`.
 - No reorganization has occurred live. Historical revisions are tested only on the disposable database and with intercepted responses.
 - Browser suites fail under heavy CPU load. Check `uptime` before treating a timeout or a moved graph layout as a regression.

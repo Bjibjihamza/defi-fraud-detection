@@ -16,6 +16,8 @@
 !ingestion/
 !ingestion/*.py
 !ingestion/requirements.txt
+!processing/
+!processing/feature_engineering.py
 !audit/
 !audit/*.py
 !infrastructure/

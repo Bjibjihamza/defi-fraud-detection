@@ -23,6 +23,7 @@ from backend import (
     audit_explorer,
     investigation,
     lab_api,
+    ml_quality,
     network,
     simulations,
     store,
@@ -63,6 +64,7 @@ app.include_router(lab_api.router)
 app.include_router(network.router)
 app.include_router(investigation.router)
 app.include_router(audit_explorer.router)
+app.include_router(ml_quality.router)
 
 
 @app.exception_handler(psycopg.Error)
