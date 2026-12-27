@@ -1,4 +1,4 @@
-"""Persist critical work, reconcile uncertain submissions and anchor evidence on local Anvil."""
+"""Persist critical work, reconcile uncertain submissions and anchor evidence on the configured chain."""
 
 import fcntl
 import os
@@ -27,7 +27,17 @@ from audit.registry import (
 from ingestion.runtime import LOG, database, lock_role, running, settings, tick
 from processing.inference_worker import CRITICAL
 from processing.worker_io import InvalidMessage, consume, subscription
-from simulator.local_chain import connect, identifier, load_deployment
+from simulator.local_chain import (
+    FEES,
+    NETWORK,
+    connect,
+    identifier,
+    load_deployment,
+    signing_accounts,
+)
+
+# Sepolia prices storage higher than local Anvil, so its limit is estimated.
+GAS = {"gas": 150_000} if NETWORK == "anvil" else FEES
 
 JOB = """
 SELECT p.*,a.event_id,a.revision,a.model_version,a.severity,a.retracted_at,
@@ -292,7 +302,7 @@ def confirm_job(db, web3, registry, audit_start, auditor, row, confirmations, re
                     Web3.to_bytes(hexstr=alert_id),
                     Web3.to_bytes(hexstr=event_digest),
                     Web3.to_bytes(hexstr=digest),
-                ).transact({"from": auditor, "nonce": latest, "gas": 150_000})
+                ).transact({"from": auditor, "nonce": latest} | GAS)
             )
             store_attempt(db, alert_id, tx_hash)
             db.execute(
@@ -354,8 +364,8 @@ def main():
     registry = contracts["AuditRegistry"]
     audit_start = manifest["contracts"]["AuditRegistry"]["block_number"]
     auditor = manifest["auditor"]
-    if auditor not in web3.eth.accounts:
-        raise RuntimeError("Manifest audit account is unavailable on local Anvil")
+    if auditor not in signing_accounts(web3):
+        raise RuntimeError("The manifest audit account cannot sign here")
     consumer = subscription("phase5-audit-v1", CRITICAL)
     last_tip = None
     try:

@@ -1,18 +1,29 @@
-"""Shared deployment and transaction helpers for the private Anvil network."""
+"""Shared deployment and transaction helpers. Local Anvil is the default; Sepolia is opt-in."""
 
 import argparse
 import fcntl
 import json
+import os
 import re
+import time
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
 from web3 import Web3
+from web3.middleware import SignAndSendRawMiddlewareBuilder
 
 RPC_URL = "http://anvil:8545"
-CHAIN_ID = 31337
+CHAIN_IDS = {"anvil": 31337, "sepolia": 11155111}  # No other network is possible.
+NETWORK = os.environ.get("CHAIN_NETWORK", "anvil")
+CHAIN_ID = CHAIN_IDS[NETWORK]
 DATA_DIR = Path("data")
+# A 0.1 gwei tip gets a Sepolia transaction mined promptly. The cap bounds its cost.
+FEES = (
+    {}
+    if NETWORK == "anvil"
+    else {"maxPriorityFeePerGas": 10**8, "maxFeePerGas": 10**9}
+)
 
 
 def identifier(value):
@@ -37,7 +48,36 @@ def anvil_lock():
         yield
 
 
+def signing_keys():
+    """Test keys from the mounted files of this process only."""
+    paths = filter(None, os.environ.get("SIGNING_KEY_FILES", "").split(","))
+    return [Web3().eth.account.from_key(Path(path).read_text().strip()) for path in paths]
+
+
+def signing_accounts(web3):
+    if NETWORK == "anvil":
+        return web3.eth.accounts
+    return [account.address for account in signing_keys()]
+
+
+def connect_sepolia(provider):
+    web3 = Web3(
+        provider
+        or Web3.HTTPProvider(
+            os.environ["CHAIN_RPC_URL"], request_kwargs={"timeout": 20}
+        )
+    )
+    if web3.eth.chain_id != CHAIN_ID:
+        raise RuntimeError("The configured RPC is not Ethereum Sepolia")
+    keys = signing_keys()
+    if keys:
+        web3.middleware_onion.inject(SignAndSendRawMiddlewareBuilder.build(keys), layer=0)
+    return web3
+
+
 def connect(provider=None):
+    if NETWORK == "sepolia":
+        return connect_sepolia(provider)
     if provider is None:
         provider = Web3.HTTPProvider(RPC_URL, request_kwargs={"timeout": 10})
     web3 = Web3(provider)
@@ -53,12 +93,17 @@ class TransactionReverted(RuntimeError):
 
 
 def transact(web3, call, sender, *, on_submitted=None, on_receipt=None):
-    tx_hash = call.transact({"from": sender})
+    tx_hash = call.transact({"from": sender} | FEES)
     if on_submitted is not None:
         on_submitted(Web3.to_hex(tx_hash))
     receipt = web3.eth.wait_for_transaction_receipt(
-        tx_hash, timeout=30, poll_latency=0.1
+        tx_hash,
+        timeout=30 if NETWORK == "anvil" else 300,
+        poll_latency=0.1 if NETWORK == "anvil" else 2,
     )
+    # A public RPC has many nodes. One more block lets them all see this state.
+    while NETWORK != "anvil" and web3.eth.block_number <= receipt.blockNumber:
+        time.sleep(2)
     if on_receipt is not None:
         on_receipt(receipt)
     if receipt.status != 1:

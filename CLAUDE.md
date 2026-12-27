@@ -18,7 +18,7 @@ Both → enricher (11 features) → `transactions.enriched` → ML worker → `a
 
 | Path | Contents |
 |---|---|
-| `blockchain/` | Solidity contracts, Foundry tests, `script/deploy_local.py` |
+| `blockchain/` | Solidity contracts, Foundry tests, `script/deploy_local.py`, `script/sepolia.py` (wallets, check, deploy, demo) |
 | `simulator/` | Scenarios S1–S6, campaign generator, `local_chain.py` (RPC, manifest, lock) |
 | `ingestion/`, `processing/` | Collector, producer, schemas, enricher, `feature_engineering.py`, inference worker |
 | `machine_learning/` | Dataset generation, comparative study, `predict.py`; `report.py` and `explain.py` build the dashboard report |
@@ -73,7 +73,8 @@ Browser tests need Playwright 1.66.1 in a throwaway virtual environment, not the
 - Never reset Docker volumes, run destructive Git commands, or delete transactions, predictions, alerts, proofs or evidence. Tampering demos work on copies.
 - Do not retrain or replace the frozen model `random_forest-v2-2d1e66f40d4c` or change its thresholds (elevated 95, critical 99). The ML worker enforces its SHA-256.
 - Never fabricate data, scores, progress or telemetry. Show unavailable values as unavailable, not zero.
-- Never publish blockchain events directly to Kafka. Writes go through the deployed contracts, configured test wallets and chain 31337.
+- Never publish blockchain events directly to Kafka. Writes go through the deployed contracts, configured test wallets and chain 31337, or Sepolia as below.
+- Sepolia (chain 11155111) is a separate Compose project, `infrastructure/compose.sepolia.yml`, with data in `data/sepolia` and keys in `secrets/sepolia`. Anvil is the default; `CHAIN_NETWORK` selects the network. Never add mainnet, mix the two stacks, or broadcast (`operator deploy`, `operator demo`, or any critical alert there) without approval. Commands and addresses: README, Phase 7.
 - Keep signing and RPC access server-side, and ports bound to 127.0.0.1.
 - Never print or commit secrets, `.env`, or anything under `data/`.
 - Token amounts, wei and loan IDs are integers internally and decimal strings in JSON. Timestamps are UTC.
@@ -118,4 +119,4 @@ In reports, separate implemented, tested, independently verified, incomplete and
 ## Roadmap
 
 Check `git log` and `git status` for current state. The demonstration guide and the open work for phases 7 and 8 are in the README, Phase 6.8.
-6.1 frontend foundation · 6.2 Transaction Lab · 6.3 D3 transaction network · 6.4 investigation · 6.5 audit and integrity lab · 6.6 ML evaluation and data quality · 6.7 infrastructure digital twin · 6.8 frontend integration · 7 public testnet (only on explicit request) · 8 final validation
+6.1 frontend foundation · 6.2 Transaction Lab · 6.3 D3 transaction network · 6.4 investigation · 6.5 audit and integrity lab · 6.6 ML evaluation and data quality · 6.7 infrastructure digital twin · 6.8 frontend integration · 7 Sepolia deployment (done) · 8 final validation

@@ -1,0 +1,107 @@
+# Ethereum Sepolia, as a separate Compose project. It shares no volume, network or data with the
+# local stack, and publishes no port. Run it from the repository root:
+#   docker compose --project-directory . -f infrastructure/compose.sepolia.yml <command>
+name: defi-sepolia
+
+x-app: &app
+  image: defi-fraud-sepolia:local
+  build:
+    context: .
+    dockerfile: infrastructure/phase5.Dockerfile
+  user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+  environment: &environment
+    CHAIN_NETWORK: sepolia
+    CHAIN_RPC_URL: ${SEPOLIA_RPC_URL:-https://ethereum-sepolia-rpc.publicnode.com}
+    PGHOST: postgres
+    PGDATABASE: ${POSTGRES_DB:-defi_fraud}
+    PGUSER: ${POSTGRES_USER:-defi}
+    PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    STREAM_SCHEMA: defi_sepolia
+    STREAM_DEPLOYMENT: sepolia
+    STREAM_POLL_SECONDS: "3"
+    JOIN_WAIT_SECONDS: "30"
+    CHAIN_CONFIRMATIONS: "2"
+    AUDIT_CONFIRMATIONS: "2"
+    AUDIT_RETRY_SECONDS: "10"
+  volumes: &volumes
+    - ${SEPOLIA_DATA:-./data/sepolia}:/workspace/data
+
+x-worker: &worker
+  <<: *app
+  depends_on:
+    init:
+      condition: service_completed_successfully
+  restart: unless-stopped
+  healthcheck:
+    test: [CMD, python, -c, "import os,time; f='/tmp/phase3-heartbeat'; raise SystemExit(not os.path.isfile(f) or time.time()-os.stat(f).st_mtime >= 45)"]
+    interval: 5s
+    timeout: 5s
+    retries: 5
+    start_period: 15s
+
+services:
+  kafka:
+    extends: {file: docker-compose.yml, service: kafka}
+    healthcheck:  # Lighter than the Java tool of the local stack, which can time out on a busy host.
+      test: [CMD, bash, -c, "exec 3<>/dev/tcp/kafka/9092"]
+  postgres:
+    extends: {file: docker-compose.yml, service: postgres}
+  init:
+    <<: *app
+    command: [ingestion.runtime, init]
+    networks: [pipeline, public]
+    depends_on:
+      kafka: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+  collector:
+    <<: *worker
+    command: [ingestion.blockchain_collector]
+    networks: [pipeline, public]
+  session-producer:
+    <<: *worker
+    command: [ingestion.producer]
+    networks: [pipeline]
+  enricher:
+    <<: *worker
+    command: [processing.consumer]
+    networks: [pipeline]
+  ml-worker:
+    <<: *worker
+    command: [processing.inference_worker]
+    networks: [pipeline]
+    volumes:
+      - ./data/ml/phase4-study/frozen:/workspace/model:ro
+  audit-worker:
+    <<: *worker
+    command: [audit.blockchain_writer]
+    networks: [pipeline, public]
+    environment:
+      <<: *environment
+      SIGNING_KEY_FILES: /run/keys/audit.key
+    volumes:
+      - ${SEPOLIA_DATA:-./data/sepolia}:/workspace/data
+      - ./secrets/sepolia/audit.key:/run/keys/audit.key:ro
+  # Manual commands: check, deploy and demo. The only service that holds both keys.
+  operator:
+    <<: *app
+    profiles: [operator]
+    entrypoint: [python, -m, blockchain.script.sepolia]
+    networks: [public]
+    environment:
+      <<: *environment
+      SIGNING_KEY_FILES: /run/keys/simulator.key,/run/keys/audit.key
+    volumes:
+      - ${SEPOLIA_DATA:-./data/sepolia}:/workspace/data
+      - ./blockchain/script:/workspace/blockchain/script:ro
+      - ./blockchain/out:/workspace/blockchain/out:ro
+      - ./secrets/sepolia:/run/keys:ro
+
+networks:
+  pipeline:
+    internal: true
+  public:
+
+volumes:
+  kafka_data:
+  postgres_data:

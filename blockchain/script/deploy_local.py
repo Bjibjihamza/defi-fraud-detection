@@ -23,7 +23,16 @@ WALLET_BALANCE = 100_000 * TOKEN_UNIT
 CONTRACT_NAMES = ("DemoToken", "DeFiPlatform", "AuditRegistry")
 
 
-def deploy(deployment_id):
+def anvil_roles(web3):
+    admin, auditor, *wallets = web3.eth.accounts[:7]
+    if len(wallets) != 5:
+        raise RuntimeError(
+            "Deployment requires seven unlocked Anvil development accounts"
+        )
+    return admin, auditor, wallets[:3], wallets[3:]
+
+
+def deploy(deployment_id, roles=anvil_roles):
     path = deployment_path(deployment_id)
     with anvil_lock():
         if path.exists():
@@ -34,13 +43,7 @@ def deploy(deployment_id):
             for name in CONTRACT_NAMES
         }
         web3 = connect()
-        admin, auditor, *wallets = web3.eth.accounts[:7]
-        if len(wallets) != 5:
-            raise RuntimeError(
-                "Deployment requires seven unlocked Anvil development accounts"
-            )
-        actors = wallets[:3]
-        usual_recipients = wallets[3:]
+        admin, auditor, actors, usual_recipients = roles(web3)
 
         def create(name, *constructor_args):
             artifact = artifacts[name]

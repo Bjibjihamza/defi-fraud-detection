@@ -56,6 +56,9 @@ Thumbs.db
 # Phase 5 evidence and local verification outputs
 /data/evidence/
 
+# Phase 7 Sepolia manifest, evidence and demonstration records
+/data/sepolia/
+
 # Phase 6.1 frontend dependencies and local browser outputs
 node_modules/
 /frontend/test-results/
