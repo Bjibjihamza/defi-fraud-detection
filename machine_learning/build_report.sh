@@ -9,7 +9,7 @@ image=${ML_IMAGE:-defi-fraud-ml:phase4-study}
 owner="$(id -u):$(id -g)"
 for file in frozen/comparison.joblib results/metrics.json diagnostics/diagnostics.json; do
   [ -f "data/ml/phase4-study/$file" ] || {
-    echo "Missing data/ml/phase4-study/$file. Run the Phase 4 commands in README.md first." >&2; exit 1; }
+    echo "Missing data/ml/phase4-study/$file. Run the Phase 4 commands in docs/deployment/local.md first." >&2; exit 1; }
 done
 mkdir -p "$output"
 # Docker creates the folder as root when the API starts before the first build.

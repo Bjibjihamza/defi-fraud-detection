@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Rehearse Phase 6.6 on a fresh copy of the repository, without training or a blockchain.
 # 1. The API starts without a report. 2. The documented build works on the files that the
-# README commands create. 3. The API picks up the report, and refuses a damaged one.
+# deployment guide creates. 3. The API picks up the report, and refuses a damaged one.
 # Everything runs in a temporary folder, a separate Compose project and a disposable database.
 # The live database is only read by pg_dump, and the retained Phase 4 files are only copied.
 set -euo pipefail
